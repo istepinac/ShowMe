@@ -1,0 +1,271 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShowMe.</title>
+     <link rel="stylesheet" href="assets/meet.css" id="themeStylesheet"> 
+
+</head>
+<body>
+    <header class="container">
+        <div class="jc">
+            <div class="lefthd">
+                <div>
+                    <a href=""><img src="assets/image/abc.svg"  class="logo"></a>
+                </div>
+                <div class="column">
+                    <h2 id="meetingTitle"></h2>
+                    <p id="meetingDescription"></p>
+                </div>
+            </div>
+            <button class="btngr" id="btngr" onclick="showcode()">Show room code</button>
+            <button class="btnacc" id="userButton">
+
+                <img src="" alt="" id="userImage">
+                <span id="userName"></span>
+                <span id="horg"></span>
+            </button>
+        </header>
+        </div>
+    <section>
+        <div class="flex relative">
+            <div class="left container relative">
+                <div id="stream__container">
+                    <div id="stream__box"></div>
+
+                <div id="streams__container">
+
+                </div>
+
+                
+                </div>
+          
+            
+
+                      <!-- <div class="guest">
+                    <img src="assets/image/woman-with-headset-video-call.png" alt="">
+                    <span>username</span>
+                </div>
+                <div class="me flex">
+                    <img src="assets/image/118059258-happy-asian-teen-girl-student-making-video-call-to-distant-friend-looking-at-camera-waving-hand-smil.png" alt="">
+                    <img src="assets/image/118059258-happy-asian-teen-girl-student-making-video-call-to-distant-friend-looking-at-camera-waving-hand-smil.png" alt="">
+                    <img src="assets/image/118059258-happy-asian-teen-girl-student-making-video-call-to-distant-friend-looking-at-camera-waving-hand-smil.png" alt="">
+                </div> -->
+                <!-- <img id="video_feed" src="" alt="Loading..." height="auto" width="300px" >
+                <script>
+                    const websocket = new WebSocket('ws://localhost:8765');
+            
+                    websocket.onmessage = function(event) {
+                        const frameData = JSON.parse(event.data);
+                        const frameBase64 = frameData.image;
+                        document.getElementById('video_feed').src = 'data:image/jpeg;base64,' + frameBase64;
+                    };
+                </script> -->
+            </div> 
+            <div class="right">
+                <div>
+                    <div class="title flex container">
+                        <h3>Participants</h3>
+                    </div>
+                    <div class="bckgr">
+                        <div id="members" class="memberposition">
+
+                        </div>
+                    </div>
+                </div>
+                <div class="title flex container">
+                    <h3>Chat</h3>
+                </div>
+                <div class="bckgr bckgrchat rightchat" id="chatbox">
+
+                </div>  
+            </div>
+        </div>
+    </section>
+    <section>
+        <div class="controls">
+            <div class="lctrl">
+                <a href="#" onclick="mute()" id="muteButton">
+                    <img src="assets/image/microphone.svg" class="toggle" id="muteIcon">
+                </a>
+                <a href="#" onclick="camera()" id="cameraButton">
+                    <img src="assets/image/video.svg" class="toggle" id="cameraIcon"></a>
+                <a href="#" onclick="showModal3()">
+                    <img src="assets/image/settings.svg" alt=""></a>
+                <button onclick="stopPythonScript()" id="leaveButton">End Call</button>
+            </div>
+            <div class="rctrl">
+                <div id="messages">
+                    <form id="message__form">
+                        <input type="text" name="message" placeholder="Send a message">
+                    </form>
+                       
+                </div>
+            </div>
+        </div>
+
+    </section>
+    <div class="modal-box" id="modalBox3">
+        <h2>Settings</h2>
+        <h4>Appearence</h4>
+        <div class="darklight">
+            <span>Theme</span>
+            <div class="darklight">
+                <span>Light</span>
+            <label class="switch">
+                <input type="checkbox" id="themeSwitch">
+                <span class="slider round"></span>
+              </label>
+              <span>Dark</span>
+            </div>
+        </div>
+        <div class="darklight">
+            <span>Font size</span>
+            <select id="fontSizeSelect">
+                <option value="default">Default</option>
+                <option value="large">Large</option>
+                <option value="small">Small</option>
+            </select>
+        </div>
+        <h4>Contact:</h4>
+        <div class="column2">
+
+            <div class="darklight">
+                <span>e-mail</span>
+                <span>officialwedesign.eu@gmail.com</span>
+            </div>
+        </div>
+        <div class="buttons">
+            <button class="close" onclick="hideModal3()">
+                Close
+            </button>
+        </div>
+    </div>
+
+
+
+</body>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-app.js"></script>
+<script src="https://www.gstatic.com/firebasejs/8.10.0/firebase-firestore.js"></script>
+<script>
+     const { ipcRenderer } = require('electron');
+
+    function stopPythonScript() {
+                ipcRenderer.send('stop-python-script');  // Request to stop the Python process
+
+                ipcRenderer.on('python-script-response', (event, data) => {
+                    console.log('Stop response:', data);
+                    // Handle stop response (e.g., show message that process has been terminated)
+                });
+            }
+</script>
+
+<script type="module">
+    
+    const firebaseConfig = {
+        apiKey: "AIzaSyC3Aa05cq02YrwPx4iZT0H8ZDeBaks_9sg",
+        authDomain: "showme-4de6e.firebaseapp.com",
+        databaseURL: "https://showme-4de6e-default-rtdb.europe-west1.firebasedatabase.app",
+        projectId: "showme-4de6e",
+        storageBucket: "showme-4de6e.appspot.com",
+        messagingSenderId: "337775971836",
+        appId: "1:337775971836:web:9f1f4eeef8dc280986f679",
+        measurementId: "G-76FX5HE1BG"
+    };
+    
+    firebase.initializeApp(firebaseConfig);
+    
+const db = firebase.firestore();
+
+const DocId = localStorage.getItem('code');
+let i = 1;
+
+const documentRef = db.collection("ShowMe").doc(DocId);
+let role = localStorage.getItem('role');
+
+if (role === 'host') {
+    documentRef.get().then((docSnapshot) => {
+        if (!docSnapshot.exists) {
+            // Inserting data and creating a new document
+            const data = {
+                title: localStorage.getItem('title'),
+                disc: localStorage.getItem('description'),
+                users: 1 // Assuming the first user joining
+            };
+            documentRef.set(data);
+        }
+    });
+} else if (role === 'guest') {
+    documentRef.get().then((docSnapshot) => {
+        if (!docSnapshot.exists) {
+            alert('Room does not exist!');
+            stopPythonScript();
+
+            window.location.href = "strtmeet.html";
+        } else {
+            const currentUsers = docSnapshot.data().users;
+            const updatedUsers = currentUsers + 1; // Incrementing the user count
+            const title = docSnapshot.data().title;
+            const description = docSnapshot.data().disc;
+
+            document.getElementById('meetingTitle').innerText = docSnapshot.data().title;
+            document.getElementById('meetingDescription').innerText = description;
+            documentRef.update({
+                users: updatedUsers
+            });
+
+            // Prevent page reload
+            event.preventDefault();
+        }
+    })
+}
+const leavebutton = document.getElementById('leaveButton');
+
+
+if (leaveButton) {
+    leaveButton.addEventListener('click', function() {
+        documentRef.get().then((docSnapshot) => {
+            if (docSnapshot.exists) {
+                const currentUsers = docSnapshot.data().users;
+                const updatedUsers = currentUsers - 1;
+
+                if (updatedUsers <= 0) {
+                    documentRef.delete().then(() => {
+                        window.location.href = 'strtmeet.html';
+                    }).catch((error) => {
+                        console.error("Error deleting document: ", error);
+                    });
+                } else {
+                    documentRef.update({
+                        users: updatedUsers
+                    }).then(() => {
+                        window.location.href = 'strtmeet.html';
+                    }).catch((error) => {
+                        console.error("Error updating document: ", error);
+                    });
+                }
+            } else {
+                console.log('Document does not exist.');
+            }
+        }).catch((error) => {
+            console.error('Error getting document:', error);
+        });
+    });
+}
+
+
+if (docSnapshot.data().users <= 0) {
+            // If the updated user count is less than or equal to 0, delete the document
+            documentRef.delete();
+        } 
+
+
+</script>
+
+<script type="text/javascript" src="js/AgoraRTC_N-4.20.1.js"></script>
+<script type="text/javascript" src="js/agora-rtm-sdk-1.4.4.js"></script>
+<script type="text/javascript" src="js/room.js"></script>
+<script type="text/javascript" src="js/room_rtc.js"></script>
+<script type="text/javascript" src="js/room_rtm.js"></script>
+<script type="text/javascript" src="js/scripts.js"></script>

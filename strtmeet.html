@@ -1,0 +1,177 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ShowMe.</title>
+    <link id="themeStylesheet" rel="stylesheet" href="assets/strtmeet.css">
+</head>
+<body>
+    <section>
+        <div class="div">
+            <div class="center">
+                <img src="assets/image/longgif.gif" alt="">
+            </div>
+            <div class="flex">
+                <button onclick="showModal1()">Join a Meeting</button>
+                <button onclick="showModal2()">Start a Meeting</button>
+                <button onclick="showModal3()">Settings</button>
+            </div>
+        </div>
+
+        <div class="modal-box" id="modalBox1">
+            <h2>Join Meeting</h2>
+            <div class="center">
+                <img src="" alt="" id="userImage">
+            </div>
+            <div class="df">
+                <input type="text" placeholder="ID or Personal Link" id="joincode">
+                <input type="text" placeholder="Your Name" id="inputUserName" oninput="checkInputs(); updateUserNameAndImage()" onblur="updateUserNameAndImage()">
+            </div>
+            <div class="options">
+                <p>Select the translation model:</p>
+                <select id="actionSelector2">
+                    <option value="SignLanguageTranslate.py">Sign language translate </option>
+                    <option value="SpeechToTextTranscribsion.py">Speech to text</option>
+                </select>
+            </div>
+            <p>By clicking "Join", you agree to our <a onclick="showModal5()">Terms of Service</a> and <a onclick="showModal4()">Privacy Statement</a></p>
+            <div class="buttons">
+                <h4 id="unable">That meeting does not exist!</h4>
+                <button class="close" onclick="hideModal1()">Cancel</button>
+                <button disabled="disabled" id="joinButton" onclick="runPythonScript2(), joinroom()">Join</button>
+            </div>
+        </div>
+
+        <div class="modal-box" id="modalBox2">
+            <h2>Start Meeting</h2>
+            <div class="center">
+                <img src="" alt="" id="userImage2">
+            </div>
+            <div class="df">
+                <input type="text" placeholder="Title of meeting" id="titleInput">
+                <input type="text" placeholder="Description" id="descInput">
+                <input type="text" placeholder="Your Name" id="inputUserName2" oninput="checkInputs2(); updateUserNameAndImage2();" onblur="updateUserNameAndImage2()">
+            </div>
+            <div class="options">
+                <p>Select the translation model:</p>
+                <select id="actionSelector">
+                    <option value="SignLanguageTranslate.py">Sign language translate </option>
+                    <option value="SpeechToTextTranscribsion.py">Speech to text</option>
+                </select>
+            </div>
+            <p>By clicking "Join" you agree to our <a onclick="showModal5()">Terms of Service</a> and <a onclick="showModal4()">Privacy Statement</a></p>
+            <div class="buttons">
+                <button class="close" onclick="hideModal2()">Cancel</button>
+                <button  disabled="disabled" id="startButton" onclick="runPythonScript(), createroom()">Start</button>
+            </div>
+        </div>
+
+        <div class="modal-box" id="modalBox3">
+            <h2>Settings</h2>
+            <h4>Appearance</h4>
+            <div class="darklight">
+                <span>Theme</span>
+                <div class="darklight">
+                    <span>Light</span>
+                    <label class="switch">
+                        <input type="checkbox" id="themeSwitch">
+                        <span class="slider round"></span>
+                    </label>
+                    <span>Dark</span>
+                </div>
+            </div>
+            <div class="darklight">
+                <span>Font size</span>
+                <select id="fontSizeSelect" onload="switchFontSize()" onchange="changefontsize()">
+                    <option value="default">Default</option>
+                    <option value="large">Large</option>
+                    <option value="small">Small</option>
+                </select>
+            </div>
+            <h4>Help & support</h4>
+            <div class="column">
+                <a onclick="showModal4()">Privacy policy</a>
+                <a onclick="showModal5()">Terms of Use</a>
+                <div class="darklight">
+                    <span>e-mail</span>
+                    <span>officialwedesign.eu@gmail.com</span>
+                </div>
+            </div>
+            <div class="buttons">
+                <button class="close" onclick="hideModal3()">Close</button>
+            </div>
+        </div>
+
+        <!-- Privacy policy modal -->
+        <div class="privacy" id="modalBox4">
+            <h2>Privacy policy</h2>
+            <p>
+                <!-- Privacy policy content here -->
+            </p>
+            <div class="buttonsprivacyandterms">
+                <button class="close" onclick="hideModal4()">Close</button>
+            </div>
+        </div>
+
+        <!-- Terms of use modal -->
+        <div class="privacy" id="modalBox5">
+            <h2>Terms of use</h2>
+            <p>
+                <!-- Terms of use content here -->
+            </p>
+            <div class="buttonsprivacyandterms">
+                <button class="close" onclick="hideModal5()">Close</button>
+            </div>
+        </div>
+        <div class="loading" id="loading">
+            <div class="loadingdiv">
+                <img src="assets/image/kOnzy.gif" alt="">
+                <h1>Connecting...</h1>
+            </div>
+           
+        </div>
+
+        <!-- Renderer script -->
+        <script>
+            const { ipcRenderer } = require('electron');
+
+            // Function to trigger Python script execution
+            function runPythonScript() {
+                const actionSelector = document.getElementById('actionSelector');
+                const selectedValue = actionSelector.value;
+
+                // Store the selected value in localStorage
+                localStorage.setItem('selectedAction', selectedValue);
+
+                // Send the selected value to the main process
+                ipcRenderer.send('run-python-script', selectedValue);
+
+                // Listen for the Python script response
+                ipcRenderer.on('python-script-response', (event, data) => {
+                    console.log('Python script output:', data);
+                    // Handle the output if needed
+                });
+            }
+            function runPythonScript2() {
+                const actionSelector = document.getElementById('actionSelector2');
+                const selectedValue = actionSelector.value;
+
+                // Store the selected value in localStorage
+                localStorage.setItem('selectedAction', selectedValue);
+
+                // Send the selected value to the main process
+                ipcRenderer.send('run-python-script', selectedValue);
+
+                // Listen for the Python script response
+                ipcRenderer.on('python-script-response', (event, data) => {
+                    console.log('Python script output:', data);
+                    // Handle the output if needed
+                });
+            }
+        </script>
+
+        <script src="js/strtmeet.js"></script>
+    </section>
+</body>
+</html>

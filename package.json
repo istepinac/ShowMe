@@ -1,0 +1,31 @@
+{
+  "name": "showme",
+  "version": "0.0.1",
+  "description": "ShowMe application",
+  "main": "renderer.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1",
+    "start": "electron ."
+  },
+  "keywords": [
+    "show",
+    "me",
+    "video",
+    "call",
+    "ai",
+    "sign",
+    "language",
+    "translate"
+  ],
+  "author": "WeDesign",
+  "license": "MIT",
+  "dependencies": {
+    "agora-rtm-sdk": "^2.1.9",
+    "electron": "^28.2.10",
+    "express": "^4.19.2",
+    "firebase": "^10.10.0",
+    "node-fetch": "^3.3.2",
+    "path": "^0.12.7",
+    "ws": "^8.16.0"
+  }
+}
