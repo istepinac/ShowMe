@@ -45,6 +45,40 @@ The AI pipeline is built using:
 
 ## 🏗️ Tech Stack
 
+## Local configuration
+
+Electron and the Python scripts read configuration from one root-level `.env`
+file. Create it locally (it is intentionally ignored by Git):
+
+```sh
+cat > .env <<'EOF'
+PYTHON_EXECUTABLE=python3
+SHOWME_DATA_PATH=Data_Frames/IdejaGodine2
+SHOWME_MODEL_PATH=h5_files/ideja3.h5
+OPENAI_API_KEY=put_a_new_key_here
+# GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/google-service-account.json
+EOF
+```
+
+Edit `.env` and set `OPENAI_API_KEY` for sign language translation. Set
+`GOOGLE_APPLICATION_CREDENTIALS` to the path of a Google Cloud service-account
+JSON file for speech-to-text. Keep both credentials local: `.env` and credential
+JSON files are ignored by Git. Never put a real secret in a tracked file or in
+the Electron renderer/browser code; values shipped in a desktop app can be
+extracted by its users.
+
+Then install the Node dependencies with `npm install` and launch with `npm start`.
+Python and the dependencies imported by the selected Python script must also be
+installed on the machine. `PYTHON_EXECUTABLE` can point to the Python executable
+for that installation. The app defaults to the included model and data paths;
+set `SHOWME_MODEL_PATH` or `SHOWME_DATA_PATH` to override them (relative paths
+are from the repository root).
+
+The `.env` file keeps local settings consistent between Electron and Python;
+it does not install dependencies or package Python for customer machines.
+
+---
+
 ### Frontend
 
 * HTML

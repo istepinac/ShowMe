@@ -2,6 +2,28 @@ const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
 const { exec, spawn } = require('child_process');  // Use 'spawn' to manage the process lifecycle
 
+// Load the shared project configuration before starting Python child processes.
+// This small parser avoids an extra runtime dependency and supports KEY=value,
+// quoted values, and comments in the project's .env file.
+function loadEnvFile(filePath) {
+    if (!require('fs').existsSync(filePath)) return;
+
+    for (const line of require('fs').readFileSync(filePath, 'utf8').split(/\r?\n/)) {
+        const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)?\s*$/);
+        if (!match || Object.prototype.hasOwnProperty.call(process.env, match[1])) continue;
+
+        let value = (match[2] || '').trim();
+        if ((value.startsWith('"') && value.endsWith('"')) || (value.startsWith("'") && value.endsWith("'"))) {
+            value = value.slice(1, -1);
+        } else {
+            value = value.replace(/\s+#.*$/, '').trim();
+        }
+        process.env[match[1]] = value;
+    }
+}
+
+loadEnvFile(path.join(__dirname, '.env'));
+
 let mainWindow;
 let pythonProcess = null;  // Store the Python process reference
 
@@ -46,11 +68,22 @@ ipcMain.on('run-python-script', (event, selectedScript) => {
         console.log('Previous Python process terminated.');
     }
 
-    const pythonScriptPath = path.join(__dirname, 'python', selectedScript);
-    const pythonCommand = 'python3';  // Modify if necessary (e.g., full path)
+    const allowedScripts = new Set(['SignLanguageTranslate.py', 'SpeechToTextTranscribsion.py']);
+    if (!allowedScripts.has(selectedScript)) {
+        event.reply('python-script-response', 'Unknown Python script requested.');
+        return;
+    }
+
+    const pythonScriptPath = path.join(__dirname, 'Python', selectedScript);
+    const pythonCommand = process.env.PYTHON_EXECUTABLE || (process.platform === 'win32' ? 'python' : 'python3');
 
     // Use 'spawn' for better control over the process
-    pythonProcess = spawn(pythonCommand, [pythonScriptPath]);
+    pythonProcess = spawn(pythonCommand, [pythonScriptPath], { cwd: __dirname, env: process.env });
+
+    pythonProcess.on('error', (error) => {
+        event.reply('python-script-response', `Could not start Python: ${error.message}`);
+        pythonProcess = null;
+    });
 
     pythonProcess.stdout.on('data', (data) => {
         console.log(`Python script output: ${data}`);

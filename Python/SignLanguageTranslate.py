@@ -15,18 +15,20 @@ from tensorflow.keras.models import Sequential
 from tensorflow.keras.layers import LSTM, Dense
 from tensorflow.keras.callbacks import TensorBoard
 from sklearn.metrics import multilabel_confusion_matrix, accuracy_score
+from project_config import project_path
 
 mp_holistic = mp.solutions.holistic
 mp_drawing = mp.solutions.drawing_utils
 
-#API KEY - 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
-api_key = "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"
+api_key = os.environ.get("OPENAI_API_KEY")
+if not api_key:
+    raise RuntimeError("OPENAI_API_KEY is missing. Add it to the project .env file.")
 client = OpenAI(api_key=api_key)
 text_list = []
 zadnje_slovo = ' '
 
 #Putanja kojom idu svi podaci za trening / neka sve ide u MP_Data ali cemo drugi dio mijenjati tako da lakse razvrstavati
-DATA_PATH = os.path.join('/Users/ivanstepinac/Desktop/ShowMe2/Data_Frames/IdejaGodine2')
+DATA_PATH = str(project_path("SHOWME_DATA_PATH", "Data_Frames/IdejaGodine2"))
 
 #Znakovi koje idemo trenirati 
 actions= np.array(['hello', 'I love you', 'silence', 'thank you'])
@@ -62,7 +64,7 @@ model.compile(optimizer='Adam', loss='categorical_crossentropy', metrics=['categ
 
 #Loadat vec postojeci model
 #model.load_weights('InfoKup.h5')
-model.load_weights('/Users/ivanstepinac/Desktop/ShowMe2/h5_files/ideja3.h5')
+model.load_weights(str(project_path("SHOWME_MODEL_PATH", "h5_files/ideja3.h5")))
 
 
  
