@@ -4,3 +4,10 @@ dist
 *.app
 .env*
 !.env.example
+.vscode/
+__pycache__/
+*.py[cod]
+Logs/
+**/Logs/
+/0.npy
+.DS_Store
