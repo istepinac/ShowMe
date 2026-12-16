@@ -22,6 +22,7 @@ prijedlog *zadržati / maknuti*, ali odluka je vaša.
 | 7 | Popravak buga: nakon promjene skripte Python se više nije mogao zaustaviti | `renderer.js` | Ne |
 | 8 | MediaPipe zaključan na 0.10.21 | `Python2/requirements.txt` | Ne |
 | 9 | `.gitignore` + README | `.gitignore`, `README.md` | Ne |
+| 10 | Python paket preimenovan iz `showme` u `backend` (jasnija podjela frontend/backend, nema sudara s venv mapom `ShowMe/` na macOS-u) | `Python2/backend/` | Ne |
 
 **Što NIJE mijenjano:** cijela mapa `Python/`, Ivanov `.env` sustav (samo se
 koristi i u `Python2/`), `meet.html`, CSS, slike, modeli i podaci.
@@ -37,8 +38,9 @@ Svaki commit je zasebna cjelina, pa se svaki može vratiti zasebno (`git revert 
 | `Python2: new modular backend ...` | cijela mapa `Python2/` |
 | `renderer.js: allow main.py ...` | samo `renderer.js` |
 | `JS: send Python's processed video ...` | `js/room_rtc.js`, `strtmeet.html` |
-| `Python2: pin mediapipe 0.10.21 ...` | `Python2/requirements.txt`, `Python2/showme/sign/features.py` |
+| `Python2: pin mediapipe 0.10.21 ...` | `Python2/requirements.txt`, `Python2/backend/sign/features.py` |
 | `Docs: PROMJENE.md, README, .gitignore` | ovaj dokument, README, `.gitignore` |
+| `Python2: rename package showme -> backend` | `Python2/backend/`, `Python2/main.py`, ovaj dokument |
 
 ---
 
@@ -52,7 +54,7 @@ Svaki commit je zasebna cjelina, pa se svaki može vratiti zasebno (`git revert 
    `Camera 0 opened at ...` i `Sending video on ws://localhost:9300`.
 4. `npm start`, pa odabrati **"Sign language translate (new backend)"**.
    Titl "hello this is a test" raste svakih 1.5 s.
-5. Zatim pravi model: u `Python2/showme/config.py` ostaviti `TRANSLATOR = "lstm"`
+5. Zatim pravi model: u `Python2/backend/config.py` ostaviti `TRANSLATOR = "lstm"`
    (zadano) i opet odabrati new backend.
 
 ---
@@ -258,14 +260,14 @@ Detaljan opis svake komponente je u razgovoru s Mihaelom. Ukratko:
 | Datoteka | Uloga |
 |---|---|
 | `main.py` | Pokreće sve i uredno gasi (na SIGTERM od Electrona) |
-| `showme/config.py` | Sve postavke; **putanju modela čita iz istog `.env`** (`SHOWME_MODEL_PATH`) |
-| `showme/camera.py` | Jedini dio koji otvara kameru; u svojoj dretvi drži najnoviju sliku |
-| `showme/translator.py` | Utor za model (`Translator`), `DummyTranslator` za test, dretva koja vrti model |
-| `showme/sign/features.py` | MediaPipe Holistic, 1662 broja po frameu (isto kao trening) |
-| `showme/sign/sentence.py` | Slaže stabilnu rečenicu; **popravljena greška** u provjeri stabilnosti |
-| `showme/sign/lstm.py` | Model `ideja3.h5` kao `Translator`; bez koda za trening |
-| `showme/overlay.py` | Crta titl, skaliran po rezoluciji kamere |
-| `showme/server.py` | WebSocket na 9300, **isti format poruke** kao stare skripte (`{"image": ...}`) + polje `caption` |
+| `backend/config.py` | Sve postavke; **putanju modela čita iz istog `.env`** (`SHOWME_MODEL_PATH`) |
+| `backend/camera.py` | Jedini dio koji otvara kameru; u svojoj dretvi drži najnoviju sliku |
+| `backend/translator.py` | Utor za model (`Translator`), `DummyTranslator` za test, dretva koja vrti model |
+| `backend/sign/features.py` | MediaPipe Holistic, 1662 broja po frameu (isto kao trening) |
+| `backend/sign/sentence.py` | Slaže stabilnu rečenicu; **popravljena greška** u provjeri stabilnosti |
+| `backend/sign/lstm.py` | Model `ideja3.h5` kao `Translator`; bez koda za trening |
+| `backend/overlay.py` | Crta titl, skaliran po rezoluciji kamere |
+| `backend/server.py` | WebSocket na 9300, **isti format poruke** kao stare skripte (`{"image": ...}`) + polje `caption` |
 
 Glavna razlika u odnosu na staro: kamera, model i slanje rade **istovremeno**.
 Spori model više ne usporava video.

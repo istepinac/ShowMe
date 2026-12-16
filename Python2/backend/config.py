@@ -7,7 +7,7 @@ file Electron and the old Python/ scripts read (see README "Local configuration"
 import os
 from pathlib import Path
 
-# repo root  (this file is <root>/Python2/showme/config.py)
+# repo root  (this file is <root>/Python2/backend/config.py)
 PROJECT_ROOT = Path(__file__).resolve().parents[2]
 
 

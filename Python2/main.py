@@ -22,12 +22,12 @@ import logging
 import signal
 import sys
 
-from showme import config
-from showme.camera import Camera
-from showme.server import VideoServer
-from showme.translator import TranslatorWorker, create_translator
+from backend import config
+from backend.camera import Camera
+from backend.server import VideoServer
+from backend.translator import TranslatorWorker, create_translator
 
-log = logging.getLogger("showme")
+log = logging.getLogger("backend")
 
 
 def parse_args() -> argparse.Namespace:
