@@ -3,7 +3,13 @@ from __future__ import annotations
 
 import cv2
 import numpy as np
-from mediapipe import solutions
+try:
+    from mediapipe import solutions
+except ImportError as exc:  # mediapipe 0.10.30+ no longer ships mp.solutions
+    raise ImportError(
+        "This MediaPipe version has no 'solutions' (Holistic). "
+        "Install the version from Python2/requirements.txt: pip install mediapipe==0.10.21"
+    ) from exc
 
 mp_holistic = solutions.holistic
 

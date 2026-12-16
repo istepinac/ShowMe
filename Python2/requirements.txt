@@ -1,5 +1,8 @@
+# Install into the project's venv:  pip install -r Python2/requirements.txt
 opencv-python
 numpy
 websockets
-mediapipe
+# mediapipe 0.10.30+ removed mp.solutions (Holistic), which the model's keypoints depend on.
+# 0.10.21 is the last version that still has it (needs Python 3.9-3.12).
+mediapipe==0.10.21
 tensorflow
