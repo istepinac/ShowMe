@@ -1,14 +1,15 @@
 const { app, BrowserWindow, ipcMain } = require('electron');
 const path = require('path');
-const { exec, spawn } = require('child_process');  // Use 'spawn' to manage the process lifecycle
+const fs = require('fs');
+const { spawn } = require('child_process');  // Use 'spawn' to manage the process lifecycle
 
 // Load the shared project configuration before starting Python child processes.
 // This small parser avoids an extra runtime dependency and supports KEY=value,
 // quoted values, and comments in the project's .env file.
 function loadEnvFile(filePath) {
-    if (!require('fs').existsSync(filePath)) return;
+    if (!fs.existsSync(filePath)) return;
 
-    for (const line of require('fs').readFileSync(filePath, 'utf8').split(/\r?\n/)) {
+    for (const line of fs.readFileSync(filePath, 'utf8').split(/\r?\n/)) {
         const match = line.match(/^\s*(?:export\s+)?([A-Za-z_][A-Za-z0-9_]*)\s*=\s*(.*)?\s*$/);
         if (!match || Object.prototype.hasOwnProperty.call(process.env, match[1])) continue;
 
@@ -26,6 +27,34 @@ loadEnvFile(path.join(__dirname, '.env'));
 
 let mainWindow;
 let pythonProcess = null;  // Store the Python process reference
+
+// Scripts the frontend may start, and where each one lives.
+// The old scripts stay in Python/, the new modular backend lives in Python2/.
+const PYTHON_SCRIPTS = {
+    'SignLanguageTranslate.py': path.join('Python', 'SignLanguageTranslate.py'),
+    'SpeechToTextTranscribsion.py': path.join('Python', 'SpeechToTextTranscribsion.py'),
+    'main.py': path.join('Python2', 'main.py'),
+};
+
+// Which Python to use: PYTHON_EXECUTABLE from .env first, then the project's
+// virtual environment folder "ShowMe" (if it exists), then the system Python.
+function resolvePythonExecutable() {
+    if (process.env.PYTHON_EXECUTABLE) {
+        return process.env.PYTHON_EXECUTABLE;
+    }
+
+    const venvCandidates = process.platform === 'win32'
+        ? [path.join(__dirname, 'ShowMe', 'Scripts', 'python.exe')]
+        : [path.join(__dirname, 'ShowMe', 'bin', 'python3'), path.join(__dirname, 'ShowMe', 'bin', 'python')];
+
+    for (const candidate of venvCandidates) {
+        if (fs.existsSync(candidate)) {
+            return candidate;
+        }
+    }
+
+    return process.platform === 'win32' ? 'python' : 'python3';
+}
 
 function createMainWindow() {
     mainWindow = new BrowserWindow({
@@ -61,6 +90,14 @@ app.on('window-all-closed', () => {
     }
 });
 
+// Stop Python when the app quits, so the camera and the WebSocket port are released.
+app.on('before-quit', () => {
+    if (pythonProcess) {
+        pythonProcess.kill();
+        pythonProcess = null;
+    }
+});
+
 // IPC listener for starting Python script
 ipcMain.on('run-python-script', (event, selectedScript) => {
     if (pythonProcess) {
@@ -68,37 +105,43 @@ ipcMain.on('run-python-script', (event, selectedScript) => {
         console.log('Previous Python process terminated.');
     }
 
-    const allowedScripts = new Set(['SignLanguageTranslate.py', 'SpeechToTextTranscribsion.py']);
-    if (!allowedScripts.has(selectedScript)) {
+    if (!Object.prototype.hasOwnProperty.call(PYTHON_SCRIPTS, selectedScript)) {
         event.reply('python-script-response', 'Unknown Python script requested.');
         return;
     }
 
-    const pythonScriptPath = path.join(__dirname, 'Python', selectedScript);
-    const pythonCommand = process.env.PYTHON_EXECUTABLE || (process.platform === 'win32' ? 'python' : 'python3');
+    const pythonScriptPath = path.join(__dirname, PYTHON_SCRIPTS[selectedScript]);
+    const pythonCommand = resolvePythonExecutable();
 
-    // Use 'spawn' for better control over the process
-    pythonProcess = spawn(pythonCommand, [pythonScriptPath], { cwd: __dirname, env: process.env });
+    // Use 'spawn' for better control over the process.
+    // PYTHONUNBUFFERED makes Python print immediately instead of in big chunks.
+    const child = spawn(pythonCommand, [pythonScriptPath], {
+        cwd: __dirname,
+        env: { ...process.env, PYTHONUNBUFFERED: '1' },
+    });
+    pythonProcess = child;
 
-    pythonProcess.on('error', (error) => {
+    child.on('error', (error) => {
         event.reply('python-script-response', `Could not start Python: ${error.message}`);
-        pythonProcess = null;
+        if (pythonProcess === child) pythonProcess = null;
     });
 
-    pythonProcess.stdout.on('data', (data) => {
+    child.stdout.on('data', (data) => {
         console.log(`Python script output: ${data}`);
         event.reply('python-script-response', data.toString());
     });
 
-    pythonProcess.stderr.on('data', (data) => {
+    child.stderr.on('data', (data) => {
         console.error(`Python script error: ${data}`);
         event.reply('python-script-response', `Error: ${data.toString()}`);
     });
 
-    pythonProcess.on('close', (code) => {
+    child.on('close', (code) => {
         console.log(`Python script exited with code ${code}`);
         event.reply('python-script-response', `Process exited with code ${code}`);
-        pythonProcess = null;  // Reset the reference after the process ends
+        // Only clear the reference if it still points to THIS process: when the user
+        // switches scripts, the old process closes after the new one has started.
+        if (pythonProcess === child) pythonProcess = null;
     });
 });
 
