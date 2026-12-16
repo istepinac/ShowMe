@@ -77,6 +77,20 @@ are from the repository root).
 The `.env` file keeps local settings consistent between Electron and Python;
 it does not install dependencies or package Python for customer machines.
 
+### New modular backend (`Python2/`)
+
+`Python2/` contains a rewritten sign-language backend next to the old
+`Python/` scripts (which are unchanged). Choose **"Sign language translate
+(new backend)"** on the start screen to use it. It reads the same `.env`.
+
+```sh
+pip install -r Python2/requirements.txt        # note: mediapipe==0.10.21
+python Python2/main.py --translator dummy       # test camera -> JS without the model
+python Python2/main.py                          # real LSTM model
+```
+
+All changes on this branch, and why, are described in `PROMJENE.md`.
+
 ---
 
 ### Frontend
