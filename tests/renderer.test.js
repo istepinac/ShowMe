@@ -55,6 +55,8 @@ function loadRenderer({ ignoreSigterm = false, ignoreSigkill = false, failSpawn 
         handlers: {},
         appHandlers: {},
         quitCalls: 0,
+        windowsCreated: 0,
+        errorBoxes: [],
         random: () => ((seed = (seed * 1103515245 + 12345) % 2 ** 31) / 2 ** 31),
         later: later || ((ms, fn) => setTimeout(fn, ms)),
     };
@@ -64,7 +66,12 @@ function loadRenderer({ ignoreSigterm = false, ignoreSigkill = false, failSpawn 
             on: (name, fn) => { world.appHandlers[name] = fn; },
             quit: () => { world.quitCalls += 1; },
         },
-        BrowserWindow: function BrowserWindow() {},
+        BrowserWindow: function BrowserWindow() {
+            world.windowsCreated += 1;
+            this.loadFile = () => {};
+            this.on = () => {};
+        },
+        dialog: { showErrorBox: (title, message) => world.errorBoxes.push({ title, message }) },
         ipcMain: { on: (name, fn) => { world.handlers[name] = fn; } },
     };
     const fakeChildProcess = {
@@ -301,4 +308,31 @@ test('a Python that fails to spawn does not block the next start', async () => {
     await settle();
     assert.equal(world.alive.size, 1);
     assert.equal([...world.alive][0].script, 'SignLanguageTranslate.py');
+});
+
+test('quitting does not exit while a process survives SIGTERM and SIGKILL', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const world = loadRenderer({ ignoreSigterm: true, ignoreSigkill: true, later: (_ms, fn) => setImmediate(fn) });
+    world.run('main.py');
+    await flush();
+
+    assert.ok(world.quit(), 'quit must be paused while Python runs');
+    await flush();              // the quit request reaches the front of the queue
+    t.mock.timers.tick(10000);  // SIGKILL, ignored too
+    await flush();
+    t.mock.timers.tick(5000);   // give up: the process could not be confirmed dead
+    await flush();
+
+    assert.deepEqual(world.spawned[0].signals, ['SIGTERM', 'SIGKILL']);
+    assert.equal(world.quitCalls, 0, 'must not exit while the Python process may still be alive');
+    assert.equal(world.alive.size, 1);
+    assert.equal(world.errorBoxes.length, 1);
+    assert.match(world.errorBoxes[0].message, /has not exited even after SIGKILL/);
+    assert.equal(world.windowsCreated, 1, 'the window is reopened so the person sees ShowMe is still running');
+
+    // Once the process is gone, quitting again works.
+    world.spawned[0].exit('SIGKILL');
+    assert.ok(world.quit());
+    await flush();
+    assert.equal(world.quitCalls, 1);
 });

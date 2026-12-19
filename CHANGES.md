@@ -212,6 +212,9 @@ chunks, so messages reached Electron late. This sends them immediately.
 `app.on('before-quit', ...)` stops the Python process and **pauses quitting
 until it has exited**. Before, Python could keep running in the background,
 holding the camera and port 9300, so the next start failed ("address already in use").
+The app exits **only after every Python process is confirmed exited**: if one
+survives even SIGKILL, ShowMe stays open (reopening its window if it was already
+closed) and shows an error with the process id; quitting again retries. See [R5](#r5).
 
 ### <a id="r5"></a>R5. Python processes never overlap 🐞 (review fix)
 **Before:** switching scripts called `kill()` on the old process and then
@@ -239,12 +242,15 @@ fail with "can't open camera" or "address already in use". The
   running, so it cannot block the next start.
 - **Quitting** always waits in the queue: for requests already in progress
   (including a stop whose process has not exited yet) and for every live process.
+  `enqueue()` returns the task's own result, so a failed stop reaches the quit
+  handler instead of being swallowed by the queue, and `app.quit()` runs only
+  after a successful stop.
 
-Covered by `tests/renderer.test.js` (12 tests: rapid switching 12 times, stop,
+Covered by `tests/renderer.test.js` (13 tests: rapid switching 12 times, stop,
 SIGKILL fallback, a process that survives SIGKILL, quitting during a stop or a
-queued start, spawn failure). The first implementation on this branch fails
-6 of them, the second (before the second review) fails the 2 tests written for
-the second review's findings.
+queued start, quitting while a process survives SIGKILL, spawn failure). Each
+review round added tests for its findings, and each earlier implementation
+fails exactly those tests.
 
 ### R6. Small things
 `require('fs')` once at the top instead of twice inside a function; the unused `exec` import is removed.
@@ -326,7 +332,7 @@ backend, so a green run said nothing about `Python2/`. Now (review fix):
 
 | File | What it checks |
 |---|---|
-| `renderer.test.js` | The Python lifecycle in `renderer.js` with fake Electron and fake processes that hold "the camera" until they exit: rapid switching, stop, SIGKILL fallback, a process that survives SIGKILL, quitting during a stop or a queued start, spawn failure, unknown scripts |
+| `renderer.test.js` | The Python lifecycle in `renderer.js` with fake Electron and fake processes that hold "the camera" until they exit: rapid switching, stop, SIGKILL fallback, a process that survives SIGKILL (no replacement, no quit), quitting during a stop or a queued start, spawn failure, unknown scripts |
 | `test_backend_config.py` | `.env` parsing rules and model paths |
 | `test_backend_sentence.py` | Sentence rules, including the old stability bug |
 | `test_backend_camera.py` | Camera on a generated video file: numbering, newest frame wins, looping, retry and fast stop |
@@ -337,7 +343,7 @@ backend, so a green run said nothing about `Python2/`. Now (review fix):
 
 Locally (Python 3.11, without MediaPipe because it has no Linux ARM build):
 Ruff clean, pytest 29 passed and 3 skipped (the MediaPipe ones, which run in CI),
-ESLint clean, Node tests 12 passed.
+ESLint clean, Node tests 13 passed.
 
 ---
 

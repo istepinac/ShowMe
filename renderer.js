@@ -1,4 +1,4 @@
-const { app, BrowserWindow, ipcMain } = require('electron');
+const { app, BrowserWindow, dialog, ipcMain } = require('electron');
 const path = require('path');
 const fs = require('fs');
 const { spawn } = require('child_process');  // Use 'spawn' to manage the process lifecycle
@@ -107,10 +107,12 @@ let latestRunRequest = 0;            // only the newest "run" request is carried
 let quitting = false;
 let readyToQuit = false;
 
-// Run `task` after every earlier request has finished.
+// Run `task` after every earlier request has finished. The returned promise
+// rejects if `task` fails, so the caller can react; the queue itself keeps going.
 function enqueue(task) {
-    lifecycle = lifecycle.then(task).catch((error) => console.error('Python lifecycle error:', error));
-    return lifecycle;
+    const result = lifecycle.then(task);
+    lifecycle = result.catch((error) => console.error('Python lifecycle error:', error));
+    return result;
 }
 
 // Resolve once `child` has exited. SIGTERM first, SIGKILL after STOP_TIMEOUT_MS.
@@ -189,15 +191,30 @@ function startPython(event, selectedScript) {
 // Stop Python when the app quits, so the camera and the WebSocket port are released.
 // Quitting always goes through the queue: it waits for requests already in progress
 // (including a stop whose process has not exited yet) and for every live process.
+// The app exits only once every Python process has been confirmed exited. If one
+// cannot be stopped even with SIGKILL, ShowMe stays open (reopening its window if
+// it was already closed) and says so; quitting again retries the stop.
 app.on('before-quit', (event) => {
     if (readyToQuit) return;
     event.preventDefault();
     if (quitting) return;  // already waiting
     quitting = true;
-    enqueue(stopPython).then(() => {
-        readyToQuit = true;
-        app.quit();
-    });
+    enqueue(stopPython).then(
+        () => {
+            readyToQuit = true;
+            app.quit();
+        },
+        (error) => {
+            quitting = false;
+            console.error(`Not quitting: ${error.message}`);
+            if (!mainWindow) createMainWindow();
+            dialog.showErrorBox(
+                'ShowMe cannot close yet',
+                `${error.message}. It may still be using the camera. ` +
+                'Try closing ShowMe again in a moment, or end that process yourself.',
+            );
+        },
+    );
 });
 
 // IPC listener for starting a Python script (replaces the one that is running)
