@@ -167,9 +167,21 @@
 </script>
 
 <script type="module">
-    const firebaseApiKey = await window.firebaseApiKeyPromise;
+    let firebaseApiKey;
+
+    try {
+        firebaseApiKey = await window.firebaseApiKeyPromise;
+    } catch (error) {
+        console.error('Could not load Firebase API key:', error);
+        alert('ShowMe could not load its Firebase configuration. Check that the root .env file exists and contains FIREBASE_API_KEY, then restart the app.');
+        throw error;
+    }
+
     if (!firebaseApiKey) {
-        throw new Error('FIREBASE_API_KEY is missing. Add it to the root .env file.');
+        const message = 'FIREBASE_API_KEY is missing. Add it to the root .env file and restart ShowMe.';
+        console.error(message);
+        alert(`ShowMe configuration error: ${message}`);
+        throw new Error(message);
     }
 
     const firebaseConfig = {
