@@ -85,9 +85,11 @@ hardcoded secrets before a commit is created.
 
 ### Prerequisites
 
-- Python and pip
-- [Go](https://go.dev/dl/) installed and available on your `PATH` (the Gitleaks
-  hook builds and runs its Go tool through pre-commit)
+- Python 3
+- [pre-commit](https://pre-commit.com/) 3.0.0 or newer
+
+Go does not need to be installed separately: pre-commit's `golang` hook
+environment downloads and manages the required Go toolchain.
 
 ### Install the hook
 
@@ -96,16 +98,29 @@ Run these commands from the repository root.
 **Windows (PowerShell):**
 
 ```powershell
-py -m pip install pre-commit
+py -m pip install --user pre-commit
 pre-commit install
 ```
 
-**macOS / Linux:**
+**macOS (Homebrew):**
 
 ```sh
-python3 -m pip install pre-commit
+brew install pre-commit
 pre-commit install
 ```
+
+**Linux:**
+
+Install `pipx` using your distribution's package manager, then run:
+
+```sh
+pipx install pre-commit
+pre-commit install
+```
+
+Using Homebrew or pipx avoids installing packages into an externally managed
+Python environment (PEP 668). You can also install pre-commit in a dedicated
+Python virtual environment if preferred.
 
 The first run may take a little longer while pre-commit creates the Gitleaks
 hook environment. Once installed, the hook runs automatically on staged changes
@@ -113,10 +128,27 @@ whenever you run `git commit`. If it detects a secret, the commit is blocked;
 remove the secret or replace it with a local environment variable before
 committing.
 
-To run the checks manually against all tracked files:
+### Run a scan manually
+
+Run the hook against the currently staged changes:
 
 ```sh
-pre-commit run --all-files
+pre-commit run gitleaks
+```
+
+The Gitleaks hook uses `--staged`, so this checks only staged changes.
+Passing `--all-files` to pre-commit does not turn this hook into a full
+repository scan.
+
+For a full scan, install the [Gitleaks CLI](https://github.com/gitleaks/gitleaks/releases)
+and choose the scope you want:
+
+```sh
+# Scan files in the current working tree
+gitleaks dir . -v
+
+# Scan the repository's Git history
+gitleaks git . -v
 ```
 
 Each developer needs to run `pre-commit install` once in their local clone.
