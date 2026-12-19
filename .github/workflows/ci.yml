@@ -25,9 +25,17 @@ jobs:
       - name: Run ESLint
         run: npx --yes eslint@9 .
 
+      - name: Run JavaScript tests (renderer.js Python lifecycle)
+        run: node --test "tests/**/*.test.js"
+
   python:
-    name: Ruff and pytest
+    name: Python ${{ matrix.python-version }} - install, Ruff and pytest
     runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        # Python2/requirements.txt supports 3.9-3.12 (mediapipe 0.10.21); 3.11 is what we develop on.
+        python-version: ["3.11", "3.12"]
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
@@ -35,13 +43,25 @@ jobs:
       - name: Set up Python
         uses: actions/setup-python@v5
         with:
-          python-version: "3.12"
+          python-version: ${{ matrix.python-version }}
+          cache: pip
+          cache-dependency-path: Python2/requirements.txt
+
+      - name: Install system libraries for OpenCV
+        run: sudo apt-get update && sudo apt-get install -y --no-install-recommends libgl1 libglib2.0-0
+
+      # Fails with ResolutionImpossible if the pinned TensorFlow / MediaPipe / protobuf
+      # versions ever stop fitting together.
+      - name: Install Python2 requirements in a clean environment
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r Python2/requirements.txt
 
       - name: Install quality tools
         run: python -m pip install --upgrade ruff pytest
 
       - name: Run Ruff
-        run: ruff check Python tests --select E9,F63,F7,F82
+        run: ruff check Python Python2 tests --select E9,F63,F7,F82
 
       - name: Run pytest
         run: pytest -q
