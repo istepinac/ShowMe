@@ -25,6 +25,9 @@ function loadEnvFile(filePath) {
 
 loadEnvFile(path.join(__dirname, '.env'));
 
+// Expose only the Firebase web API key needed by the renderer.
+ipcMain.handle('get-firebase-api-key', () => process.env.FIREBASE_API_KEY || null);
+
 let mainWindow;
 let pythonProcess = null;  // Store the Python process reference
 

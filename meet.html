@@ -161,10 +161,31 @@
             }
 </script>
 
+<script>
+    const { ipcRenderer: firebaseIpc } = require('electron');
+    window.firebaseApiKeyPromise = firebaseIpc.invoke('get-firebase-api-key');
+</script>
+
 <script type="module">
-    
+    let firebaseApiKey;
+
+    try {
+        firebaseApiKey = await window.firebaseApiKeyPromise;
+    } catch (error) {
+        console.error('Could not load Firebase API key:', error);
+        alert('ShowMe could not load its Firebase configuration. Check that the root .env file exists and contains FIREBASE_API_KEY, then restart the app.');
+        throw error;
+    }
+
+    if (!firebaseApiKey) {
+        const message = 'FIREBASE_API_KEY is missing. Add it to the root .env file and restart ShowMe.';
+        console.error(message);
+        alert(`ShowMe configuration error: ${message}`);
+        throw new Error(message);
+    }
+
     const firebaseConfig = {
-        apiKey: "AIzaSyC3Aa05cq02YrwPx4iZT0H8ZDeBaks_9sg",
+        apiKey: firebaseApiKey,
         authDomain: "showme-4de6e.firebaseapp.com",
         databaseURL: "https://showme-4de6e-default-rtdb.europe-west1.firebasedatabase.app",
         projectId: "showme-4de6e",
