@@ -56,6 +56,7 @@ PYTHON_EXECUTABLE=python3
 SHOWME_DATA_PATH=Data_Frames/IdejaGodine2
 SHOWME_MODEL_PATH=h5_files/ideja3.h5
 OPENAI_API_KEY=put_a_new_key_here
+FIREBASE_API_KEY=your_firebase_web_api_key
 # GOOGLE_APPLICATION_CREDENTIALS=/absolute/path/to/google-service-account.json
 EOF
 ```
@@ -63,9 +64,11 @@ EOF
 Edit `.env` and set `OPENAI_API_KEY` for sign language translation. Set
 `GOOGLE_APPLICATION_CREDENTIALS` to the path of a Google Cloud service-account
 JSON file for speech-to-text. Keep both credentials local: `.env` and credential
-JSON files are ignored by Git. Never put a real secret in a tracked file or in
-the Electron renderer/browser code; values shipped in a desktop app can be
-extracted by its users.
+JSON files are ignored by Git. The Firebase web API key is loaded by Electron
+from `FIREBASE_API_KEY` in `.env`, rather than being hardcoded in `meet.html`.
+It is still delivered to the renderer at runtime and is not a secret; restrict
+its allowed APIs/referrers in Google Cloud and secure Firestore/Realtime Database
+with Firebase Security Rules. Never put server credentials in renderer code.
 
 Then install the Node dependencies with `npm install` and launch with `npm start`.
 Python and the dependencies imported by the selected Python script must also be
