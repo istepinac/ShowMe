@@ -90,30 +90,56 @@ app.on('window-all-closed', () => {
     }
 });
 
-// Stop Python when the app quits, so the camera and the WebSocket port are released.
-app.on('before-quit', () => {
-    if (pythonProcess) {
-        pythonProcess.kill();
-        pythonProcess = null;
-    }
-});
+// --- Python process lifecycle -----------------------------------------------
+// Only one Python backend may run at a time: it owns the camera and a WebSocket
+// port (9300 / 9840). kill() only SENDS a signal, so before starting another
+// script we wait until the old process has really exited ('close'), and run all
+// start/stop requests one after another so they can never overlap.
 
-// IPC listener for starting Python script
-ipcMain.on('run-python-script', (event, selectedScript) => {
-    if (pythonProcess) {
-        pythonProcess.kill(); // Kill any existing Python process before starting a new one
-        console.log('Previous Python process terminated.');
-    }
+// How long a process gets to exit after SIGTERM before it is force-killed.
+// Python2/main.py needs up to ~8 s in the worst case (translator 5 s + camera 3 s).
+const STOP_TIMEOUT_MS = 10000;
 
-    if (!Object.prototype.hasOwnProperty.call(PYTHON_SCRIPTS, selectedScript)) {
-        event.reply('python-script-response', 'Unknown Python script requested.');
-        return;
-    }
+let lifecycle = Promise.resolve();   // queue of start/stop requests
+let latestRunRequest = 0;            // only the newest "run" request is carried out
+let quitting = false;
 
+// Run `task` after every earlier request has finished.
+function enqueue(task) {
+    lifecycle = lifecycle.then(task).catch((error) => console.error('Python lifecycle error:', error));
+    return lifecycle;
+}
+
+// Stop the running Python process and resolve once it has exited.
+function stopPython() {
+    const child = pythonProcess;
+    pythonProcess = null;
+    if (!child || child.exitCode !== null || child.signalCode !== null) {
+        return Promise.resolve(Boolean(child));
+    }
+    return new Promise((resolve) => {
+        const forceKill = setTimeout(() => {
+            console.warn(`Python did not exit within ${STOP_TIMEOUT_MS} ms, sending SIGKILL.`);
+            child.kill('SIGKILL');
+        }, STOP_TIMEOUT_MS);
+        // Last resort, so the queue can never hang forever on a process that does not report back.
+        const giveUp = setTimeout(() => {
+            console.error('Python still has not exited after SIGKILL; continuing anyway.');
+            resolve(true);
+        }, STOP_TIMEOUT_MS + 2000);
+        child.once('close', () => {
+            clearTimeout(forceKill);
+            clearTimeout(giveUp);
+            resolve(true);
+        });
+        child.kill();  // SIGTERM: Python2/main.py releases the camera and the port, then exits
+    });
+}
+
+function startPython(event, selectedScript) {
     const pythonScriptPath = path.join(__dirname, PYTHON_SCRIPTS[selectedScript]);
     const pythonCommand = resolvePythonExecutable();
 
-    // Use 'spawn' for better control over the process.
     // PYTHONUNBUFFERED makes Python print immediately instead of in big chunks.
     const child = spawn(pythonCommand, [pythonScriptPath], {
         cwd: __dirname,
@@ -139,20 +165,48 @@ ipcMain.on('run-python-script', (event, selectedScript) => {
     child.on('close', (code) => {
         console.log(`Python script exited with code ${code}`);
         event.reply('python-script-response', `Process exited with code ${code}`);
-        // Only clear the reference if it still points to THIS process: when the user
-        // switches scripts, the old process closes after the new one has started.
-        if (pythonProcess === child) pythonProcess = null;
+        if (pythonProcess === child) pythonProcess = null;  // the process ended by itself
+    });
+}
+
+// Stop Python when the app quits, so the camera and the WebSocket port are released.
+// Quitting is paused until Python has really exited.
+app.on('before-quit', (event) => {
+    if (quitting) return;
+    quitting = true;
+    if (!pythonProcess) return;
+    event.preventDefault();
+    enqueue(stopPython).then(() => app.quit());
+});
+
+// IPC listener for starting a Python script (replaces the one that is running)
+ipcMain.on('run-python-script', (event, selectedScript) => {
+    if (!Object.prototype.hasOwnProperty.call(PYTHON_SCRIPTS, selectedScript)) {
+        event.reply('python-script-response', 'Unknown Python script requested.');
+        return;
+    }
+
+    const request = ++latestRunRequest;
+    enqueue(async () => {
+        if (pythonProcess && await stopPython()) {
+            console.log('Previous Python process terminated.');
+        }
+        // A newer request arrived while we were waiting, or the app is closing:
+        // skip this one, so rapid switching ends with only the last choice running.
+        if (request !== latestRunRequest || quitting) return;
+        startPython(event, selectedScript);
     });
 });
 
 // IPC listener for stopping the Python script
 ipcMain.on('stop-python-script', (event) => {
-    if (pythonProcess) {
-        pythonProcess.kill();  // Terminate the Python process
-        console.log('Python process stopped by user.');
-        event.reply('python-script-response', 'Python process terminated.');
-        pythonProcess = null;  // Clear the reference
-    } else {
-        event.reply('python-script-response', 'No Python process running.');
-    }
+    latestRunRequest++;  // also cancels a start that is still waiting in the queue
+    enqueue(async () => {
+        if (await stopPython()) {
+            console.log('Python process stopped by user.');
+            event.reply('python-script-response', 'Python process terminated.');
+        } else {
+            event.reply('python-script-response', 'No Python process running.');
+        }
+    });
 });
