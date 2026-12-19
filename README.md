@@ -84,12 +84,12 @@ it does not install dependencies or package Python for customer machines.
 (new backend)"** on the start screen to use it. It reads the same `.env`.
 
 ```sh
-pip install -r Python2/requirements.txt        # note: mediapipe==0.10.21
+pip install -r Python2/requirements.txt        # Python 3.9-3.12; pins mediapipe 0.10.21 + tensorflow 2.19.1
 python Python2/main.py --translator dummy       # test camera -> JS without the model
 python Python2/main.py                          # real LSTM model
 ```
 
-All changes on this branch, and why, are described in `PROMJENE.md`.
+All changes on this branch, and why, are described in `CHANGES.md`.
 
 ---
 
