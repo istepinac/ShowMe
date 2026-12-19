@@ -18,12 +18,13 @@ log = logging.getLogger(__name__)
 
 
 def build_model(num_classes: int):
-    from tensorflow.keras.layers import LSTM, Dense
+    from tensorflow.keras.layers import LSTM, Dense, Input
     from tensorflow.keras.models import Sequential
 
+    # Same layers as in training (ideja3.h5 holds only the weights, not the architecture).
     model = Sequential()
-    model.add(LSTM(64, return_sequences=True, activation="relu",
-                   input_shape=(config.LSTM_SEQUENCE_LENGTH, config.LSTM_FEATURES)))
+    model.add(Input(shape=(config.LSTM_SEQUENCE_LENGTH, config.LSTM_FEATURES)))
+    model.add(LSTM(64, return_sequences=True, activation="relu"))
     model.add(LSTM(128, return_sequences=True, activation="relu"))
     model.add(LSTM(64, return_sequences=False, activation="relu"))
     model.add(Dense(64, activation="relu"))
