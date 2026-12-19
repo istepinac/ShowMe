@@ -53,6 +53,7 @@ function loadRenderer({ ignoreSigterm = false, ignoreSigkill = false, failSpawn 
         spawned: [],
         conflicts: [],
         handlers: {},
+        invokeHandlers: {},
         appHandlers: {},
         quitCalls: 0,
         windowsCreated: 0,
@@ -72,7 +73,10 @@ function loadRenderer({ ignoreSigterm = false, ignoreSigkill = false, failSpawn 
             this.on = () => {};
         },
         dialog: { showErrorBox: (title, message) => world.errorBoxes.push({ title, message }) },
-        ipcMain: { on: (name, fn) => { world.handlers[name] = fn; } },
+        ipcMain: {
+            on: (name, fn) => { world.handlers[name] = fn; },
+            handle: (name, fn) => { world.invokeHandlers[name] = fn; },
+        },
     };
     const fakeChildProcess = {
         spawn: (command, args) => {
@@ -123,6 +127,21 @@ function loadRenderer({ ignoreSigterm = false, ignoreSigkill = false, failSpawn 
 }
 
 const settle = (ms = 400) => new Promise((resolve) => setTimeout(resolve, ms));
+
+test('Firebase API key is exposed through the IPC handler and missing keys return null', () => {
+    const originalKey = process.env.FIREBASE_API_KEY;
+    try {
+        const world = loadRenderer();
+        process.env.FIREBASE_API_KEY = 'test-firebase-key';
+        assert.equal(world.invokeHandlers['get-firebase-api-key'](), 'test-firebase-key');
+
+        delete process.env.FIREBASE_API_KEY;
+        assert.equal(world.invokeHandlers['get-firebase-api-key'](), null);
+    } finally {
+        if (originalKey === undefined) delete process.env.FIREBASE_API_KEY;
+        else process.env.FIREBASE_API_KEY = originalKey;
+    }
+});
 
 test('rapid switching never overlaps two Python processes and ends with the last choice', async () => {
     const world = loadRenderer();
