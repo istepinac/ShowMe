@@ -13,7 +13,7 @@ export default [
       sourceType: "commonjs",
     },
     rules: {
-      "no-duplicate-keys": "error",
+      "no-dupe-keys": "error",
       "no-unexpected-multiline": "error",
       "no-unreachable": "error",
       "valid-typeof": "error",
