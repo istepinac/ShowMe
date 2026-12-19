@@ -155,6 +155,19 @@ Each developer needs to run `pre-commit install` once in their local clone.
 The shared hook configuration is stored in `.pre-commit-config.yaml`; the
 installed Git hook itself lives in the local `.git` directory and is not
 committed to the repository.
+### New modular backend (`Python2/`)
+
+`Python2/` contains a rewritten sign-language backend next to the old
+`Python/` scripts (which are unchanged). Choose **"Sign language translate
+(new backend)"** on the start screen to use it. It reads the same `.env`.
+
+```sh
+pip install -r Python2/requirements.txt        # Python 3.9-3.12; pins mediapipe 0.10.21 + tensorflow 2.19.1
+python Python2/main.py --translator dummy       # test camera -> JS without the model
+python Python2/main.py                          # real LSTM model
+```
+
+All changes on this branch, and why, are described in `CHANGES.md`.
 
 ---
 
