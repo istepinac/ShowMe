@@ -52,7 +52,8 @@ file. Create it locally (it is intentionally ignored by Git):
 
 ```sh
 cat > .env <<'EOF'
-PYTHON_EXECUTABLE=python3
+# Optional: set this only if you need to override automatic Python selection.
+# PYTHON_EXECUTABLE=/absolute/path/to/python
 SHOWME_DATA_PATH=Data_Frames/IdejaGodine2
 SHOWME_MODEL_PATH=h5_files/ideja3.h5
 OPENAI_API_KEY=put_a_new_key_here
@@ -63,17 +64,32 @@ EOF
 
 Edit `.env` and set `OPENAI_API_KEY` for sign language translation. Set
 `GOOGLE_APPLICATION_CREDENTIALS` to the path of a Google Cloud service-account
-JSON file for speech-to-text. Keep both credentials local: `.env` and credential
-JSON files are ignored by Git. The Firebase web API key is loaded by Electron
-from `FIREBASE_API_KEY` in `.env`, rather than being hardcoded in `meet.html`.
-It is still delivered to the renderer at runtime and is not a secret; restrict
-its allowed APIs/referrers in Google Cloud and secure Firestore/Realtime Database
-with Firebase Security Rules. Never put server credentials in renderer code.
+JSON file for speech-to-text. Keep server credentials local: `.env` and
+credential JSON files are ignored by Git.
+
+### Getting the Firebase web API key
+
+In the Firebase console, open the existing **showme-4de6e** project, then go to
+**Project settings → General → Your apps**. Select the web app and copy the
+`apiKey` value from its Firebase SDK configuration. Add it as
+`FIREBASE_API_KEY` in the root `.env`. Do not create a new Firebase project
+just to obtain this key. If you cannot access the project or its web app
+configuration, ask a project administrator to provide the key through the
+team's approved secure channel.
+
+The Firebase web API key is loaded by Electron from `FIREBASE_API_KEY` in
+`.env`, rather than being hardcoded in `meet.html`. It is still delivered to
+the renderer at runtime and is not a secret. Restrict its allowed APIs and
+applications in Google Cloud where compatible with the Electron app, and secure
+Firestore/Realtime Database with Firebase Security Rules. Never put server
+credentials in renderer code.
 
 Then install the Node dependencies with `npm install` and launch with `npm start`.
 Python and the dependencies imported by the selected Python script must also be
-installed on the machine. `PYTHON_EXECUTABLE` can point to the Python executable
-for that installation. The app defaults to the included model and data paths;
+installed on the machine. By default, the app uses the Python executable in the
+repository's `ShowMe/` virtual environment when it exists, then falls back to
+the system Python. Set `PYTHON_EXECUTABLE` only when you intentionally need to
+override that selection. The app defaults to the included model and data paths;
 set `SHOWME_MODEL_PATH` or `SHOWME_DATA_PATH` to override them (relative paths
 are from the repository root).
 
