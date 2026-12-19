@@ -220,19 +220,31 @@ process exits some time later, so for a moment both ran and the new one could
 fail with "can't open camera" or "address already in use". The
 `pythonProcess === child` check only protected the reference, not the camera or port.
 
-**Now** the start/stop lifecycle is serialized:
-- All `run-python-script` / `stop-python-script` requests go through one queue
-  (`enqueue`), so they never overlap.
-- `stopPython()` sends SIGTERM and resolves only on the old process's `close`
-  event. If it has not exited after `STOP_TIMEOUT_MS` (10 s; `main.py` needs up
-  to ~8 s in the worst case) it gets SIGKILL; a last-resort timer keeps the
-  queue from hanging forever.
-- Only then is the new script spawned. If newer requests arrived meanwhile, the
-  stale ones are skipped, so rapid switching ends with only the last choice running.
+**Now** the start/stop lifecycle is serialized and tracks every process until it has really exited:
+- `liveChildren` holds every Python process that has not emitted `close` yet,
+  including one that is currently being stopped. A new process is spawned
+  **only when it is empty**, so two backends can never overlap.
+- All `run-python-script` / `stop-python-script` requests and quitting go
+  through one queue (`enqueue`), so they never overlap either.
+- Stopping sends SIGTERM and waits for `close`. After `STOP_TIMEOUT_MS` (10 s;
+  `main.py` needs up to ~8 s in the worst case) the process gets SIGKILL. If it
+  has still not exited `KILL_TIMEOUT_MS` (5 s) later, it is **not** treated as
+  stopped: it stays in `liveChildren`, the pending start is aborted and the page
+  gets `Error: Python (pid …) has not exited even after SIGKILL. Not starting …`.
+  Starting works again as soon as that process finally exits.
+- If newer requests arrived meanwhile, the stale ones are skipped, so rapid
+  switching ends with only the last choice running.
 - An unknown script name is rejected **before** anything is stopped.
+- A Python that fails to spawn (e.g. missing interpreter) is not tracked as
+  running, so it cannot block the next start.
+- **Quitting** always waits in the queue: for requests already in progress
+  (including a stop whose process has not exited yet) and for every live process.
 
-Covered by `tests/renderer.test.js` (rapid switching 12 times, stop, SIGKILL
-fallback, quitting). The old implementation fails 6 of its 7 tests.
+Covered by `tests/renderer.test.js` (12 tests: rapid switching 12 times, stop,
+SIGKILL fallback, a process that survives SIGKILL, quitting during a stop or a
+queued start, spawn failure). The first implementation on this branch fails
+6 of them, the second (before the second review) fails the 2 tests written for
+the second review's findings.
 
 ### R6. Small things
 `require('fs')` once at the top instead of twice inside a function; the unused `exec` import is removed.
@@ -314,7 +326,7 @@ backend, so a green run said nothing about `Python2/`. Now (review fix):
 
 | File | What it checks |
 |---|---|
-| `renderer.test.js` | The Python lifecycle in `renderer.js` with fake Electron and fake processes that hold "the camera" until they exit: rapid switching, stop, SIGKILL fallback, unknown scripts, quitting |
+| `renderer.test.js` | The Python lifecycle in `renderer.js` with fake Electron and fake processes that hold "the camera" until they exit: rapid switching, stop, SIGKILL fallback, a process that survives SIGKILL, quitting during a stop or a queued start, spawn failure, unknown scripts |
 | `test_backend_config.py` | `.env` parsing rules and model paths |
 | `test_backend_sentence.py` | Sentence rules, including the old stability bug |
 | `test_backend_camera.py` | Camera on a generated video file: numbering, newest frame wins, looping, retry and fast stop |
@@ -325,7 +337,7 @@ backend, so a green run said nothing about `Python2/`. Now (review fix):
 
 Locally (Python 3.11, without MediaPipe because it has no Linux ARM build):
 Ruff clean, pytest 29 passed and 3 skipped (the MediaPipe ones, which run in CI),
-ESLint clean, Node tests 7 passed.
+ESLint clean, Node tests 12 passed.
 
 ---
 

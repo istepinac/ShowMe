@@ -12,9 +12,11 @@ const RENDERER = path.join(__dirname, '..', 'renderer.js');
 // A fake Python process. Like the real one it keeps "the camera and the port"
 // until it has actually exited, which happens a little while AFTER kill().
 class FakePython extends EventEmitter {
-    constructor(world, script, { ignoreSigterm = false } = {}) {
+    constructor(world, script, { ignoreSigterm = false, ignoreSigkill = false, pid } = {}) {
         super();
         this.world = world;
+        this.pid = pid;
+        this.ignoreSigkill = ignoreSigkill;
         this.scriptPath = script;
         this.script = path.basename(script);
         this.ignoreSigterm = ignoreSigterm;
@@ -28,6 +30,7 @@ class FakePython extends EventEmitter {
     kill(signal = 'SIGTERM') {
         this.signals.push(signal);
         if (signal === 'SIGTERM' && this.ignoreSigterm) return true;
+        if (signal === 'SIGKILL' && this.ignoreSigkill) return true;  // e.g. stuck in the kernel
         const delay = 5 + Math.floor(this.world.random() * 40);  // exits 5-45 ms later
         this.world.later(delay, () => this.exit(signal));
         return true;
@@ -43,7 +46,7 @@ class FakePython extends EventEmitter {
 }
 
 // Loads a fresh copy of renderer.js with fake Electron and child_process.
-function loadRenderer({ ignoreSigterm = false, later } = {}) {
+function loadRenderer({ ignoreSigterm = false, ignoreSigkill = false, failSpawn = [], later } = {}) {
     let seed = 42;
     const world = {
         alive: new Set(),
@@ -70,7 +73,15 @@ function loadRenderer({ ignoreSigterm = false, later } = {}) {
             if (world.alive.size > 0) {
                 world.conflicts.push([...world.alive].map((p) => p.script).join(',') + ' -> ' + path.basename(args[0]));
             }
-            const child = new FakePython(world, args[0], { ignoreSigterm });
+            const script = path.basename(args[0]);
+            if (failSpawn.includes(script)) {
+                // Like spawn() with a missing Python: 'error', no pid, and no 'close' afterwards.
+                const broken = new FakePython(world, args[0]);
+                world.spawned.push(broken);
+                world.later(1, () => broken.emit('error', new Error('spawn python3 ENOENT')));
+                return broken;
+            }
+            const child = new FakePython(world, args[0], { ignoreSigterm, ignoreSigkill, pid: 1000 + world.spawned.length });
             world.alive.add(child);
             world.spawned.push(child);
             return child;
@@ -96,6 +107,11 @@ function loadRenderer({ ignoreSigterm = false, later } = {}) {
     world.run = (script) => world.handlers['run-python-script'](event, script);
     world.stop = () => world.handlers['stop-python-script'](event);
     world.replies = replies;
+    world.quit = () => {
+        let prevented = false;
+        world.appHandlers['before-quit']({ preventDefault: () => { prevented = true; } });
+        return prevented;
+    };
     return world;
 }
 
@@ -201,4 +217,88 @@ test('quitting the app waits until Python has exited', async () => {
     await settle();
     assert.equal(world.alive.size, 0);
     assert.equal(world.quitCalls, 1);
+});
+
+// Lets queued promise callbacks and setImmediate-based fake exits run.
+async function flush(rounds = 10) {
+    for (let i = 0; i < rounds; i += 1) await new Promise(setImmediate);
+}
+
+test('a process that survives SIGKILL blocks the replacement and reports an error', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const world = loadRenderer({ ignoreSigterm: true, ignoreSigkill: true, later: (_ms, fn) => setImmediate(fn) });
+    world.run('main.py');
+    await flush();
+    world.run('SignLanguageTranslate.py');
+    await flush();
+
+    t.mock.timers.tick(10000);  // STOP_TIMEOUT_MS -> SIGKILL, which is ignored too
+    await flush();
+    assert.deepEqual(world.spawned[0].signals, ['SIGTERM', 'SIGKILL']);
+    assert.equal(world.spawned.length, 1);
+
+    t.mock.timers.tick(5000);   // KILL_TIMEOUT_MS -> give up
+    await flush();
+    assert.equal(world.spawned.length, 1, 'no replacement while the old process may still hold the camera');
+    assert.deepEqual(world.conflicts, []);
+    assert.match(world.replies.at(-1), /has not exited even after SIGKILL.*Not starting SignLanguageTranslate\.py/);
+
+    // Once the stuck process finally goes away, starting works again.
+    world.spawned[0].exit('SIGKILL');
+    world.run('SignLanguageTranslate.py');
+    await flush();
+    assert.equal(world.spawned.length, 2);
+    assert.equal(world.spawned[1].script, 'SignLanguageTranslate.py');
+    assert.deepEqual(world.conflicts, []);
+});
+
+test('quitting while a stop is still in progress waits for that process', async (t) => {
+    t.mock.timers.enable({ apis: ['setTimeout'] });
+    const world = loadRenderer({ ignoreSigterm: true, later: (_ms, fn) => setImmediate(fn) });
+    world.run('main.py');
+    await flush();
+    world.stop();       // SIGTERM is ignored, so the process keeps running for now
+    await flush();
+    assert.equal(world.alive.size, 1);
+
+    assert.ok(world.quit(), 'quit must be paused although no process is "current" any more');
+    await flush();
+    assert.equal(world.quitCalls, 0);
+
+    t.mock.timers.tick(10000);  // SIGKILL -> the process exits
+    await flush();
+    assert.equal(world.alive.size, 0);
+    assert.equal(world.quitCalls, 1);
+});
+
+test('quitting while a start is queued does not start anything new', async () => {
+    const world = loadRenderer();
+    world.run('main.py');
+    await settle(50);
+    world.run('SignLanguageTranslate.py');
+    world.quit();
+    await settle();
+
+    assert.equal(world.spawned.length, 1);
+    assert.equal(world.alive.size, 0);
+    assert.equal(world.quitCalls, 1);
+});
+
+test('quitting with nothing running quits right away', async () => {
+    const world = loadRenderer();
+    const prevented = world.quit();
+    await settle(50);
+    assert.ok(!prevented || world.quitCalls === 1, 'quit must not stay paused');
+});
+
+test('a Python that fails to spawn does not block the next start', async () => {
+    const world = loadRenderer({ failSpawn: ['main.py'] });
+    world.run('main.py');
+    await settle(50);
+    assert.match(world.replies.at(-1), /Could not start Python/);
+
+    world.run('SignLanguageTranslate.py');
+    await settle();
+    assert.equal(world.alive.size, 1);
+    assert.equal([...world.alive][0].script, 'SignLanguageTranslate.py');
 });

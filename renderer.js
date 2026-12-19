@@ -92,17 +92,20 @@ app.on('window-all-closed', () => {
 
 // --- Python process lifecycle -----------------------------------------------
 // Only one Python backend may run at a time: it owns the camera and a WebSocket
-// port (9300 / 9840). kill() only SENDS a signal, so before starting another
-// script we wait until the old process has really exited ('close'), and run all
-// start/stop requests one after another so they can never overlap.
+// port (9300 / 9840). kill() only SENDS a signal, so:
+//   - every process is tracked in `liveChildren` until it has really exited ('close'),
+//     including one that is being stopped;
+//   - a new process is spawned only when `liveChildren` is empty;
+//   - all start/stop/quit requests run one after another through one queue.
 
-// How long a process gets to exit after SIGTERM before it is force-killed.
-// Python2/main.py needs up to ~8 s in the worst case (translator 5 s + camera 3 s).
-const STOP_TIMEOUT_MS = 10000;
+const STOP_TIMEOUT_MS = 10000;  // SIGTERM -> SIGKILL. main.py needs up to ~8 s (translator 5 s + camera 3 s)
+const KILL_TIMEOUT_MS = 5000;   // SIGKILL -> give up waiting and report an error
 
-let lifecycle = Promise.resolve();   // queue of start/stop requests
+const liveChildren = new Set();      // Python processes that have not emitted 'close' yet
+let lifecycle = Promise.resolve();   // queue of start/stop/quit requests
 let latestRunRequest = 0;            // only the newest "run" request is carried out
 let quitting = false;
+let readyToQuit = false;
 
 // Run `task` after every earlier request has finished.
 function enqueue(task) {
@@ -110,33 +113,44 @@ function enqueue(task) {
     return lifecycle;
 }
 
-// Stop the running Python process and resolve once it has exited.
-function stopPython() {
-    const child = pythonProcess;
-    pythonProcess = null;
-    if (!child || child.exitCode !== null || child.signalCode !== null) {
-        return Promise.resolve(Boolean(child));
-    }
-    return new Promise((resolve) => {
-        const forceKill = setTimeout(() => {
-            console.warn(`Python did not exit within ${STOP_TIMEOUT_MS} ms, sending SIGKILL.`);
-            child.kill('SIGKILL');
-        }, STOP_TIMEOUT_MS);
-        // Last resort, so the queue can never hang forever on a process that does not report back.
-        const giveUp = setTimeout(() => {
-            console.error('Python still has not exited after SIGKILL; continuing anyway.');
-            resolve(true);
-        }, STOP_TIMEOUT_MS + 2000);
-        child.once('close', () => {
+// Resolve once `child` has exited. SIGTERM first, SIGKILL after STOP_TIMEOUT_MS.
+// Rejects if it still has not exited KILL_TIMEOUT_MS after SIGKILL: it is then
+// NOT confirmed dead, it stays in `liveChildren`, and nothing new may start.
+function waitForExit(child) {
+    if (!liveChildren.has(child)) return Promise.resolve();
+    return new Promise((resolve, reject) => {
+        const onClose = () => {
             clearTimeout(forceKill);
             clearTimeout(giveUp);
-            resolve(true);
-        });
+            resolve();
+        };
+        const forceKill = setTimeout(() => {
+            console.warn(`Python (pid ${child.pid}) did not exit within ${STOP_TIMEOUT_MS} ms, sending SIGKILL.`);
+            child.kill('SIGKILL');
+        }, STOP_TIMEOUT_MS);
+        const giveUp = setTimeout(() => {
+            child.removeListener('close', onClose);
+            reject(new Error(`Python (pid ${child.pid}) has not exited even after SIGKILL`));
+        }, STOP_TIMEOUT_MS + KILL_TIMEOUT_MS);
+        child.once('close', onClose);
         child.kill();  // SIGTERM: Python2/main.py releases the camera and the port, then exits
     });
 }
 
+// Stop every Python process that is still alive (normally at most one).
+// Resolves true if there was one; rejects if one could not be confirmed dead.
+async function stopPython() {
+    pythonProcess = null;
+    const children = [...liveChildren];
+    await Promise.all(children.map(waitForExit));
+    return children.length > 0;
+}
+
 function startPython(event, selectedScript) {
+    if (liveChildren.size > 0) {
+        // Never two backends at once, even if something above went wrong.
+        throw new Error(`a previous Python process is still running; not starting ${selectedScript}`);
+    }
     const pythonScriptPath = path.join(__dirname, PYTHON_SCRIPTS[selectedScript]);
     const pythonCommand = resolvePythonExecutable();
 
@@ -145,10 +159,12 @@ function startPython(event, selectedScript) {
         cwd: __dirname,
         env: { ...process.env, PYTHONUNBUFFERED: '1' },
     });
+    liveChildren.add(child);
     pythonProcess = child;
 
     child.on('error', (error) => {
         event.reply('python-script-response', `Could not start Python: ${error.message}`);
+        if (child.pid === undefined) liveChildren.delete(child);  // never started, so no 'close' may follow
         if (pythonProcess === child) pythonProcess = null;
     });
 
@@ -163,6 +179,7 @@ function startPython(event, selectedScript) {
     });
 
     child.on('close', (code) => {
+        liveChildren.delete(child);
         console.log(`Python script exited with code ${code}`);
         event.reply('python-script-response', `Process exited with code ${code}`);
         if (pythonProcess === child) pythonProcess = null;  // the process ended by itself
@@ -170,13 +187,17 @@ function startPython(event, selectedScript) {
 }
 
 // Stop Python when the app quits, so the camera and the WebSocket port are released.
-// Quitting is paused until Python has really exited.
+// Quitting always goes through the queue: it waits for requests already in progress
+// (including a stop whose process has not exited yet) and for every live process.
 app.on('before-quit', (event) => {
-    if (quitting) return;
-    quitting = true;
-    if (!pythonProcess) return;
+    if (readyToQuit) return;
     event.preventDefault();
-    enqueue(stopPython).then(() => app.quit());
+    if (quitting) return;  // already waiting
+    quitting = true;
+    enqueue(stopPython).then(() => {
+        readyToQuit = true;
+        app.quit();
+    });
 });
 
 // IPC listener for starting a Python script (replaces the one that is running)
@@ -188,13 +209,17 @@ ipcMain.on('run-python-script', (event, selectedScript) => {
 
     const request = ++latestRunRequest;
     enqueue(async () => {
-        if (pythonProcess && await stopPython()) {
-            console.log('Previous Python process terminated.');
+        if (quitting) return;
+        try {
+            if (await stopPython()) console.log('Previous Python process terminated.');
+            // A newer request arrived while we were waiting, or the app is closing:
+            // skip this one, so rapid switching ends with only the last choice running.
+            if (request !== latestRunRequest || quitting) return;
+            startPython(event, selectedScript);
+        } catch (error) {
+            console.error(error.message);
+            event.reply('python-script-response', `Error: ${error.message}. Not starting ${selectedScript}.`);
         }
-        // A newer request arrived while we were waiting, or the app is closing:
-        // skip this one, so rapid switching ends with only the last choice running.
-        if (request !== latestRunRequest || quitting) return;
-        startPython(event, selectedScript);
     });
 });
 
@@ -202,11 +227,16 @@ ipcMain.on('run-python-script', (event, selectedScript) => {
 ipcMain.on('stop-python-script', (event) => {
     latestRunRequest++;  // also cancels a start that is still waiting in the queue
     enqueue(async () => {
-        if (await stopPython()) {
-            console.log('Python process stopped by user.');
-            event.reply('python-script-response', 'Python process terminated.');
-        } else {
-            event.reply('python-script-response', 'No Python process running.');
+        try {
+            if (await stopPython()) {
+                console.log('Python process stopped by user.');
+                event.reply('python-script-response', 'Python process terminated.');
+            } else {
+                event.reply('python-script-response', 'No Python process running.');
+            }
+        } catch (error) {
+            console.error(error.message);
+            event.reply('python-script-response', `Error: ${error.message}`);
         }
     });
 });
