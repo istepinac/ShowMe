@@ -11,3 +11,8 @@ Logs/
 **/Logs/
 /0.npy
 .DS_Store
+# local Python virtual environment and caches
+/ShowMe/
+.venv/
+.mplconfig/
+.cache/

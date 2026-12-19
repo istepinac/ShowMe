@@ -1,0 +1,17 @@
+# Install into the project's venv:  pip install -r Python2/requirements.txt
+# Supported: Python 3.9-3.12 (mediapipe 0.10.21 has no wheels for newer versions).
+opencv-python
+numpy<2                    # mediapipe 0.10.21 requires numpy<2
+websockets
+
+# mediapipe 0.10.30+ removed mp.solutions (Holistic), which the model's keypoints depend on.
+# 0.10.21 is the last version that still has it.
+mediapipe==0.10.21
+
+# mediapipe 0.10.21 requires protobuf>=4.25.3,<5. TensorFlow 2.20+ requires a newer
+# protobuf (2.22: >=6.31.1), so it cannot be installed together with mediapipe.
+# 2.19.1 is the newest TensorFlow that accepts protobuf 4.x (<6). Checked with
+# pip's resolver on macOS arm64 (Python 3.11, 3.12), Linux x86_64 (3.11, 3.12)
+# and Windows x86_64 (3.11); the CI job "Install Python2 requirements" checks it again.
+tensorflow==2.19.1
+protobuf>=4.25.3,<5        # stated explicitly; both pins above already need it

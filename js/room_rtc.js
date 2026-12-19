@@ -11,14 +11,26 @@ roomId = urlParams.get('room');
 if (!roomId) {
     roomId = 'main';
 }
-//9300
-let port; 
-if(localStorage.getItem("selectedAction") == "SignLanguageTranslate.py"){
-     port = 9300; 
-    } else {
-     port = 9840; 
-    } 
-let websocket = new WebSocket(`ws://localhost:${port}`); // Create a canvas element
+// Which Python script was chosen on the start screen (strtmeet.html) and which
+// WebSocket port that script sends its processed video on.
+const selectedAction = localStorage.getItem("selectedAction");
+const websocketPorts = {
+    "main.py": 9300,                       // new backend (Python2/)
+    "SignLanguageTranslate.py": 9300,      // old sign script (Python/)
+    "SpeechToTextTranscribsion.py": 9840,  // old speech script (Python/)
+};
+const port = websocketPorts[selectedAction] || 9300;
+// true = the video sent into the call comes from Python (with captions), not straight from the camera
+const usesProcessingVideo = Object.prototype.hasOwnProperty.call(websocketPorts, selectedAction);
+
+// Reconnect state: Python needs a few seconds to start (TensorFlow), so the
+// first connection attempts usually fail; we keep retrying with a growing delay.
+let websocket = null;
+let reconnectTimer = null;
+let reconnectDelayMs = 1000;
+const maxReconnectDelayMs = 8000;
+let pageIsClosing = false;
+
 const canvas = document.createElement('canvas');
 const ctx = canvas.getContext('2d');
 
@@ -34,32 +46,72 @@ const stream = canvas.captureStream();
 // Access the video track from the MediaStream
 const videoTrack = stream.getVideoTracks()[0];
 
+let scheduleReconnect = () => {
+    if (pageIsClosing) {
+        return;
+    }
 
-websocket.onmessage = function(event) {
-    const frameData = JSON.parse(event.data);
-    const frameBase64 = frameData.image;
+    if (reconnectTimer) {
+        return;
+    }
 
-    // Decode the base64 encoded image
-    const img = new Image();
-    img.onload = function() {
-        // Draw the image onto the canvas
-        ctx.drawImage(img, 0, 0, canvasWidth, canvasHeight);
-
-        // Dispatch a frameupdate event or do any additional processing here
-
-        // Check if the video track is ready
-        if (videoTrack.readyState === 'live') {
-            // Dispatch a frameupdate event
-            videoTrack.dispatchEvent(new Event('frameupdate'));
-        }
-    };
-    img.src = 'data:image/jpeg;base64,' + frameBase64;
+    reconnectTimer = setTimeout(() => {
+        reconnectTimer = null;
+        connectProcessingSocket();
+    }, reconnectDelayMs);
+    reconnectDelayMs = Math.min(reconnectDelayMs * 2, maxReconnectDelayMs);
 };
 
-// Listen for the frameupdate event and replace the video track
-videoTrack.addEventListener('frameupdate', function() {
-    // Replace the video track of the local stream with the canvas stream
-    localTracks[1].replaceTrack(videoTrack);
+let connectProcessingSocket = () => {
+    websocket = new WebSocket(`ws://localhost:${port}`);
+
+    websocket.onopen = () => {
+        reconnectDelayMs = 1000;
+        console.log(`Connected to processing websocket on port ${port}.`);
+    };
+
+    websocket.onmessage = async (event) => {
+        const frameData = JSON.parse(event.data);
+        const frameBase64 = frameData.image;
+
+        // Decode the base64 encoded image
+        const img = new Image();
+        img.onload = function() {
+            // Draw the image onto the canvas
+            ctx.drawImage(img, 0, 0, canvasWidth, canvasHeight);
+        };
+        img.src = 'data:image/jpeg;base64,' + frameBase64;
+    };
+
+    websocket.onerror = (error) => {
+        console.error('WebSocket error:', error);
+    };
+
+    websocket.onclose = () => {
+        if (pageIsClosing) {
+            return;
+        }
+
+        console.warn(`Processing websocket on port ${port} closed; retrying...`);
+        scheduleReconnect();
+    };
+};
+
+if (usesProcessingVideo) {
+    connectProcessingSocket();
+}
+
+window.addEventListener('beforeunload', () => {
+    pageIsClosing = true;
+
+    if (reconnectTimer) {
+        clearTimeout(reconnectTimer);
+        reconnectTimer = null;
+    }
+
+    if (websocket && websocket.readyState < WebSocket.CLOSING) {
+        websocket.close();
+    }
 });
 
 
@@ -115,15 +167,28 @@ let joinRoomInit = async () => {
 };
 
 let joinStream = async () => {
-    localTracks = await AgoraRTC.createMicrophoneAndCameraTracks({}, {
-        encoderConfig: {
-            width: { min: 640, ideal: 1280, max: 1280 },
-            height: { min: 480, ideal: 720, max: 720 }
-        }
-    });
+    // With a Python script running, publish the canvas (Python's video with captions)
+    // instead of the raw camera, so the other people in the call see the captions.
+    if (usesProcessingVideo) {
+        const microphoneTrack = await AgoraRTC.createMicrophoneAudioTrack();
+        const customVideoTrack = AgoraRTC.createCustomVideoTrack({
+            mediaStreamTrack: videoTrack,
+        });
+        localTracks = [microphoneTrack, customVideoTrack];
+    } else {
+        localTracks = await AgoraRTC.createMicrophoneAndCameraTracks({}, {
+            encoderConfig: {
+                width: { min: 640, ideal: 1280, max: 1280 },
+                height: { min: 480, ideal: 720, max: 720 }
+            }
+        });
+    }
 
+    // Own camera preview is mirrored like a selfie. The processed video from Python is
+    // NOT mirrored, otherwise the captions drawn into it would read backwards.
+    const selfViewStyle = usesProcessingVideo ? '' : 'transform: scaleX(-1);';
     let player = `<div class="video__container" id="user-container-${uid}">
-                <div class="video-player" id="user-${uid}" style="transform: scaleX(-1);"></div>
+                <div class="video-player" id="user-${uid}" style="${selfViewStyle}"></div>
               </div>`;
 
     
