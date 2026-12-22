@@ -46,8 +46,8 @@ _load_env_file(PROJECT_ROOT / ".env")
 
 # --- Camera --------------------------------------------------------------
 CAMERA_SOURCE = 0            # webcam index, or a path to a video file (handy for testing)
-CAMERA_WIDTH = 1280
-CAMERA_HEIGHT = 720
+CAMERA_WIDTH = 1920
+CAMERA_HEIGHT = 1080
 CAMERA_FPS = 30
 
 # --- Output to the JS frontend ------------------------------------------
@@ -68,7 +68,7 @@ LSTM_FEATURES = 1662         # keypoints per frame: pose 33*4 + face 468*3 + 2 h
 LSTM_THRESHOLD = 0.5         # minimum confidence to accept a word
 LSTM_STABLE_PREDICTIONS = 10 # the same sign must win this many predictions in a row
 LSTM_MAX_WORDS = 6           # words kept in the caption
-IGNORED_WORDS = ["silence"]  # recognised, but never shown in the caption
+IGNORED_WORDS = [""]  # recognised, but never shown in the caption
 
 # --- Speech to text (python Python2/main.py --mode speech) ----------------
 # The first five can also be set per computer in .env, under the names in quotes.

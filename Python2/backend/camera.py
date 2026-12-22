@@ -25,7 +25,7 @@ class Frame:
 
 
 class Camera:
-    def __init__(self, source: int | str = 0, width: int = 1280, height: int = 720, fps: int = 30):
+    def __init__(self, source: int | str = 0, width: int = 1920, height: int = 1080, fps: int = 30):
         self.source = source
         self.width = width
         self.height = height
