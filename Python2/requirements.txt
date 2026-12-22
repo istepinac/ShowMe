@@ -3,6 +3,8 @@
 opencv-python
 numpy<2                    # mediapipe 0.10.21 requires numpy<2
 websockets
+pillow                     # draws the captions (č, ć, đ, š, ž)
+matplotlib                 # only for its DejaVu Sans font; mediapipe needs it anyway
 
 # mediapipe 0.10.30+ removed mp.solutions (Holistic), which the model's keypoints depend on.
 # 0.10.21 is the last version that still has it.
@@ -15,3 +17,10 @@ mediapipe==0.10.21
 # and Windows x86_64 (3.11); the CI job "Install Python2 requirements" checks it again.
 tensorflow==2.19.1
 protobuf>=4.25.3,<5        # stated explicitly; both pins above already need it
+
+# Speech to text on this computer: Parakeet (sherpa-onnx) for live text, Whisper for finished sentences.
+sherpa-onnx>=2.0.4,<3
+# ctranslate2 4.9+ can use the Apple GPU ("mps").
+faster-whisper==1.2.1
+ctranslate2>=4.9,<5
+sounddevice                # microphone; mediapipe needs it anyway

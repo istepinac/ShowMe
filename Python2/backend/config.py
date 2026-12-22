@@ -46,8 +46,8 @@ _load_env_file(PROJECT_ROOT / ".env")
 
 # --- Camera --------------------------------------------------------------
 CAMERA_SOURCE = 0            # webcam index, or a path to a video file (handy for testing)
-CAMERA_WIDTH = 1280
-CAMERA_HEIGHT = 720
+CAMERA_WIDTH = 1920
+CAMERA_HEIGHT = 1080
 CAMERA_FPS = 30
 
 # --- Output to the JS frontend ------------------------------------------
@@ -68,4 +68,18 @@ LSTM_FEATURES = 1662         # keypoints per frame: pose 33*4 + face 468*3 + 2 h
 LSTM_THRESHOLD = 0.5         # minimum confidence to accept a word
 LSTM_STABLE_PREDICTIONS = 10 # the same sign must win this many predictions in a row
 LSTM_MAX_WORDS = 6           # words kept in the caption
-IGNORED_WORDS = ["silence"]  # recognised, but never shown in the caption
+IGNORED_WORDS = [""]  # recognised, but never shown in the caption
+
+# --- Speech to text (python Python2/main.py --mode speech) ----------------
+# The first five can also be set per computer in .env, under the names in quotes.
+SPEECH_LANGUAGE = os.environ.get("SHOWME_SPEECH_LANGUAGE") or "hr"
+SPEECH_ENGINE = os.environ.get("SHOWME_SPEECH_ENGINE") or "both"   # both, parakeet, whisper (see speech/engines.py)
+# For Croatian: Whisper large-v3-turbo trained further on Croatian speech (GoranS/whisper-large-v3-turbo-hr-parla).
+# A model name ("large-v3-turbo", "small"), a Hugging Face repository or a folder (CTranslate2 format) works too.
+WHISPER_MODEL = os.environ.get("SHOWME_WHISPER_MODEL") or (
+    "e75ti/ct2-whisper-large-v3-turbo-hr-parla" if SPEECH_LANGUAGE == "hr" else "large-v3-turbo")
+WHISPER_DEVICE = os.environ.get("SHOWME_WHISPER_DEVICE") or "auto"   # auto, cuda (NVIDIA), mps (Apple GPU), cpu
+PARAKEET_MODEL = os.environ.get("SHOWME_PARAKEET_MODEL") or "csukuangfj/sherpa-onnx-nemo-parakeet-tdt-0.6b-v3-int8"
+SPEECH_END_SILENCE_S = 0.6   # a pause this long ends the sentence
+SPEECH_MAX_UTTERANCE_S = 8.0  # someone who never pauses is cut after this long
+SPEECH_MAX_CHARS = 84        # text kept in the caption (about two lines)

@@ -15,7 +15,8 @@ if (!roomId) {
 // WebSocket port that script sends its processed video on.
 const selectedAction = localStorage.getItem("selectedAction");
 const websocketPorts = {
-    "main.py": 9300,                       // new backend (Python2/)
+    "main.py": 9300,                       // new backend (Python2/), sign language
+    "main.py --mode speech": 9300,         // new backend (Python2/), speech to text
     "SignLanguageTranslate.py": 9300,      // old sign script (Python/)
     "SpeechToTextTranscribsion.py": 9840,  // old speech script (Python/)
 };

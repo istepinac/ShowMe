@@ -16,3 +16,4 @@ Logs/
 .venv/
 .mplconfig/
 .cache/
+.env

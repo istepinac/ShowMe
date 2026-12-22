@@ -93,6 +93,7 @@ function loadRenderer({ ignoreSigterm = false, ignoreSigkill = false, failSpawn 
                 return broken;
             }
             const child = new FakePython(world, args[0], { ignoreSigterm, ignoreSigkill, pid: 1000 + world.spawned.length });
+            child.args = args.slice(1);
             world.alive.add(child);
             world.spawned.push(child);
             return child;
@@ -157,6 +158,16 @@ test('rapid switching never overlaps two Python processes and ends with the last
     assert.equal(world.alive.size, 1);
     assert.equal([...world.alive][0].script, order[11 % order.length]);
     assert.ok(world.spawned.every((p) => p === [...world.alive][0] || p.signalCode), 'every replaced process exited');
+});
+
+test('speech to text starts the same main.py in speech mode', async () => {
+    const world = loadRenderer();
+    world.run('main.py');
+    await settle();
+    world.run('main.py --mode speech');
+    await settle();
+    assert.deepEqual(world.spawned.map((p) => [p.script, ...p.args]), [['main.py'], ['main.py', '--mode', 'speech']]);
+    assert.deepEqual(world.conflicts, []);
 });
 
 test('main.py is started from Python2/, the old scripts from Python/', async () => {

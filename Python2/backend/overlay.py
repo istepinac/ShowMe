@@ -1,37 +1,60 @@
 """Draws the caption into the picture, scaled to any camera resolution.
 
-Note: OpenCV fonts cannot draw č, ć, đ, š, ž. Once the JS draws the
-`caption` text itself, set DRAW_CAPTIONS = False in config.py.
+The text is drawn with Pillow, because OpenCV fonts have no č, ć, đ, š, ž.
 """
 from __future__ import annotations
 
-import cv2
-import numpy as np
+from functools import lru_cache
+from importlib.util import find_spec
+from pathlib import Path
 
-FONT = cv2.FONT_HERSHEY_SIMPLEX
+import numpy as np
+from PIL import Image, ImageDraw, ImageFont
+
 BOX_COLOR = (100, 200, 50)   # BGR, same green as before
-TEXT_COLOR = (0, 0, 0)
+MAX_LINES = 2
+
+
+@lru_cache(maxsize=4)
+def _font(size: int) -> ImageFont.FreeTypeFont:
+    # DejaVu Sans comes with matplotlib (which MediaPipe installs anyway), so it is on every computer.
+    matplotlib_dir = Path(find_spec("matplotlib").submodule_search_locations[0])
+    return ImageFont.truetype(str(matplotlib_dir / "mpl-data" / "fonts" / "ttf" / "DejaVuSans.ttf"), size)
+
+
+def wrap(text: str, font: ImageFont.FreeTypeFont, max_width: int) -> list[str]:
+    """Split into lines that fit; only the newest MAX_LINES are kept."""
+    lines: list[str] = []
+    for word in text.split():
+        if lines and font.getlength(f"{lines[-1]} {word}") <= max_width:
+            lines[-1] += f" {word}"
+        else:
+            lines.append(word)
+    return lines[-MAX_LINES:]
 
 
 def draw_caption(image: np.ndarray, text: str) -> np.ndarray:
     """Draw `text` centred near the bottom. Modifies and returns `image`."""
-    if not text:
-        return image
     h, w = image.shape[:2]
     scale = h / 720
-    font_scale = 1.0 * scale
-    thickness = max(1, round(2 * scale))
     pad = max(4, round(10 * scale))
+    font = _font(max(8, round(30 * scale)))
+    lines = wrap(text, font, round(0.9 * w))
+    if not lines:
+        return image
 
-    (tw, th), baseline = cv2.getTextSize(text, FONT, font_scale, thickness)
-    x = max(pad, (w - tw) // 2)
-    y = h - round(0.08 * h)
+    ascent, descent = font.getmetrics()
+    line_height = ascent + descent
+    text_width = max(round(font.getlength(line)) for line in lines)
+    bottom = h - round(0.05 * h)
+    y1, y2 = max(0, bottom - line_height * len(lines) - 2 * pad), bottom
+    x1, x2 = max(0, (w - text_width) // 2 - pad), min(w, (w + text_width) // 2 + pad)
 
-    x1, y1 = max(0, x - pad), max(0, y - th - pad)
-    x2, y2 = min(w, x + tw + pad), min(h, y + baseline + pad)
-    roi = image[y1:y2, x1:x2]
-    box = np.full_like(roi, BOX_COLOR)
-    cv2.addWeighted(box, 0.5, roi, 0.5, 0, dst=roi)
-
-    cv2.putText(image, text, (x, y), FONT, font_scale, TEXT_COLOR, thickness, cv2.LINE_AA)
+    roi = image[y1:y2, x1:x2]    # only this part is converted, so a big picture costs nothing extra
+    box = Image.fromarray((roi // 2 + np.array(BOX_COLOR, np.uint8) // 2).astype(np.uint8))
+    draw = ImageDraw.Draw(box)
+    for i, line in enumerate(lines):
+        x = (box.width - font.getlength(line)) / 2
+        draw.text((x, pad + i * line_height), line, font=font, fill=(0, 0, 0))
+    roi[:] = np.asarray(box)
     return image
