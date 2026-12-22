@@ -37,6 +37,12 @@ const PYTHON_SCRIPTS = {
     'SignLanguageTranslate.py': path.join('Python', 'SignLanguageTranslate.py'),
     'SpeechToTextTranscribsion.py': path.join('Python', 'SpeechToTextTranscribsion.py'),
     'main.py': path.join('Python2', 'main.py'),
+    'main.py --mode speech': path.join('Python2', 'main.py'),
+};
+
+// Extra command line arguments for the choices above that need them.
+const PYTHON_SCRIPT_ARGS = {
+    'main.py --mode speech': ['--mode', 'speech'],
 };
 
 // Which Python to use: PYTHON_EXECUTABLE from .env first, then the project's
@@ -160,7 +166,7 @@ function startPython(event, selectedScript) {
     const pythonCommand = resolvePythonExecutable();
 
     // PYTHONUNBUFFERED makes Python print immediately instead of in big chunks.
-    const child = spawn(pythonCommand, [pythonScriptPath], {
+    const child = spawn(pythonCommand, [pythonScriptPath, ...(PYTHON_SCRIPT_ARGS[selectedScript] || [])], {
         cwd: __dirname,
         env: { ...process.env, PYTHONUNBUFFERED: '1' },
     });

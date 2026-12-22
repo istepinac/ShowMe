@@ -184,6 +184,20 @@ committed to the repository.
 pip install -r Python2/requirements.txt        # Python 3.9-3.12; pins mediapipe 0.10.21 + tensorflow 2.19.1
 python Python2/main.py --translator dummy       # test camera -> JS without the model
 python Python2/main.py                          # real LSTM model
+python Python2/main.py --mode speech            # speech to text
+```
+
+**Speech to text** uses two models on your own computer: Parakeet writes while
+you talk, Whisper corrects the finished sentence. No Google account, no key,
+and no audio leaves the machine. The first start downloads both (about
+2.3 GB) and needs internet; after that it works offline. In the app choose
+**"Speech to text (new backend, local Whisper)"**. Optional settings in `.env`:
+
+```sh
+SHOWME_SPEECH_ENGINE=both             # both, parakeet (fastest), whisper
+SHOWME_WHISPER_MODEL=large-v3-turbo   # default for hr: a version trained further on Croatian
+SHOWME_WHISPER_DEVICE=auto            # auto, cuda (NVIDIA), mps (Apple GPU), cpu
+SHOWME_SPEECH_LANGUAGE=hr
 ```
 
 All changes on this branch, and why, are described in `CHANGES.md`.
